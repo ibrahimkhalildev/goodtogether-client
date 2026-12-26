@@ -1,5 +1,5 @@
-import { HeaderPreviewCanvas } from "@/components/home/header-preview-canvas";
+import { HeroSection } from "@/components/home/hero-section";
 
 export default function Home() {
-  return <HeaderPreviewCanvas />;
+  return <HeroSection />;
 }
