@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
 import {
+  buildAuthRouteWithCallback,
   deriveDisplayNameFromEmail,
   getSafeCallbackUrl,
   loginSchema,
@@ -60,6 +61,7 @@ export function LoginForm() {
   const [isGoogleLoading, setIsGoogleLoading] = React.useState(false);
 
   const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"));
+  const registerHref = buildAuthRouteWithCallback("/register", callbackUrl);
   const isBusy = isSubmitting || isGoogleLoading;
 
   if (isPending) {
@@ -388,7 +390,7 @@ export function LoginForm() {
         <p className="mt-6 text-center text-sm text-muted-foreground">
           Don&apos;t have an account?{" "}
           <Link
-            href="/register"
+            href={registerHref}
             className="font-semibold text-primary underline-offset-4 transition-colors hover:text-brand-deep hover:underline dark:hover:text-emerald-300"
           >
             Register
