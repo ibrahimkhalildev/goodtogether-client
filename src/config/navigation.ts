@@ -47,3 +47,29 @@ export const TOP_HEADER_CONTACT = {
   label: "Contact us: +880 1711-000000",
   href: "tel:+8801711000000",
 };
+
+export const FOOTER_GET_INVOLVED_ITEMS: readonly NavItem[] = [
+  { label: "Create Event", href: "/create-event" },
+  { label: "Manage Events", href: "/manage-events" },
+  { label: "Joined Events", href: "/joined-events" },
+  { label: "My Profile", href: "/profile" },
+  { label: "Join as Volunteer", href: "/register" },
+];
+
+export const FOOTER_CAUSE_ITEMS: readonly NavItem[] = [
+  { label: "Donation", href: "/upcoming-events?type=Donation" },
+  { label: "Cleanup", href: "/upcoming-events?type=Cleanup" },
+  { label: "Plantation", href: "/upcoming-events?type=Plantation" },
+  { label: "Food Drive", href: "/upcoming-events?type=Food%20Drive" },
+  { label: "Education", href: "/upcoming-events?type=Education" },
+];
+
+export const FOOTER_CONTACT_INFO = {
+  addressLine1: "House 24, Road 7, Dhanmondi",
+  addressLine2: "Dhaka 1209, Bangladesh",
+  phone: "+880 1711-000000",
+  phoneHref: "tel:+8801711000000",
+  email: "contact@goodtogether.org",
+  emailHref: "mailto:contact@goodtogether.org",
+  hours: "Sun – Thu: 9am – 6pm",
+};

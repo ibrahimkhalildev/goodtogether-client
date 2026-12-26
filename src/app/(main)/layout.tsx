@@ -1,6 +1,7 @@
+import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
-// Public & private site pages: Top Header + Header (Footer will be added here).
+// Public & private site pages: Top Header + Header + Footer.
 export default function MainLayout({
   children,
 }: {
@@ -10,6 +11,7 @@ export default function MainLayout({
     <>
       <SiteHeader />
       <main className="flex-1">{children}</main>
+      <SiteFooter />
     </>
   );
 }
