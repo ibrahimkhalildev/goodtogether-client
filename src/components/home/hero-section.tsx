@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { CalendarPlus, HeartHandshake, Users } from "lucide-react";
+import { HeroAchievements } from "@/components/home/hero-achievements";
 import { HeroSearchBar } from "@/components/home/hero-search-bar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ export function HeroSection() {
   return (
     <section
       aria-label="Community mission hero"
-      className="relative pb-12 sm:pb-16"
+      className="relative pb-8 sm:pb-12"
     >
       {/* Hero Banner Backdrop Container */}
       <div className="relative mx-auto max-w-[1440px] overflow-hidden bg-[#f6faf7] lg:rounded-b-[28px] dark:bg-[#0a1410]">
@@ -135,6 +136,9 @@ export function HeroSection() {
 
       {/* Overlapping Event Quick-Finder Bar */}
       <HeroSearchBar />
+
+      {/* Unique Split-Tone Community Achievement Strip */}
+      <HeroAchievements />
     </section>
   );
 }
