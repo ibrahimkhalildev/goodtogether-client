@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { BrandLogo } from "@/components/layout/brand-logo";
+import { FooterNewsletter } from "@/components/layout/footer-newsletter";
 import {
   FacebookIcon,
   InstagramIcon,
@@ -45,9 +46,14 @@ const SOCIAL_LINKS = [
 
 export function SiteFooter() {
   return (
-    <footer className="w-full border-t border-white/10 bg-brand-deep text-brand-deep-foreground">
-      {/* Main 5-Column Footer Content */}
-      <div className="mx-auto max-w-7xl px-4 pt-14 pb-12 sm:px-6 lg:px-8 lg:pt-16">
+    <footer className="w-full">
+      {/* Overlapping Top-Footer Newsletter Card */}
+      <FooterNewsletter />
+
+      {/* Main Deep Forest-Teal Footer Surface */}
+      <div className="w-full bg-brand-deep text-brand-deep-foreground">
+        {/* Main 5-Column Footer Content */}
+        <div className="mx-auto max-w-7xl px-4 pt-12 pb-12 sm:px-6 lg:px-8 lg:pt-14">
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12 lg:gap-8">
           {/* Column 1: Brand Identity, Mission & Social Links */}
           <div className="sm:col-span-2 lg:col-span-3 lg:pr-4">
@@ -204,6 +210,7 @@ export function SiteFooter() {
             </Link>
           </div>
         </div>
+      </div>
       </div>
     </footer>
   );

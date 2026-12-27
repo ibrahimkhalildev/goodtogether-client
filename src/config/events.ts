@@ -30,3 +30,32 @@ export const PARTICIPATION_ROLES = [
   { value: "organizer", label: "Host an Event" },
   { value: "donor", label: "Support a Drive" },
 ] as const;
+
+export interface ThumbnailPreset {
+  label: string;
+  eventType: EventType;
+  url: string;
+}
+
+export const EVENT_THUMBNAIL_PRESETS: readonly ThumbnailPreset[] = [
+  {
+    label: "Winter Clothes",
+    eventType: "Donation",
+    url: "https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    label: "Blanket Relief",
+    eventType: "Donation",
+    url: "https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    label: "Cleanup",
+    eventType: "Cleanup",
+    url: "https://images.unsplash.com/photo-1618477461853-cf6ed80faba5?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    label: "Tree Plantation",
+    eventType: "Plantation",
+    url: "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80",
+  },
+];

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { CalendarPlus, Heart, Users } from "lucide-react";
+import { CalendarPlus, HeartHandshake, Users } from "lucide-react";
 import { HeroSearchBar } from "@/components/home/hero-search-bar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -47,7 +47,12 @@ export function HeroSection() {
         {/* Hero Foreground Content Grid */}
         <div className="relative z-10 mx-auto flex min-h-[500px] max-w-7xl flex-col justify-between gap-8 px-4 pt-12 pb-20 sm:px-6 sm:pt-16 sm:pb-24 lg:min-h-[560px] lg:flex-row lg:items-center lg:px-8 lg:pt-14 lg:pb-28">
           {/* Left: Headline, Mission Subtitle & Dual CTAs */}
-          <div className="max-w-[470px]">
+          <div className="max-w-[490px]">
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3.5 py-1 text-xs font-semibold tracking-wide text-primary backdrop-blur-xs">
+              <HeartHandshake className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Social Development &amp; Community Service</span>
+            </p>
+
             <h1 className="font-heading text-[38px] leading-[1.08] font-extrabold tracking-[-0.025em] text-brand-deep sm:text-[48px] lg:text-[54px] dark:text-emerald-50">
               Act together
               <br />
@@ -56,10 +61,11 @@ export function HeroSection() {
               <span className="text-primary">community</span>
             </h1>
 
-            <p className="mt-5 max-w-[420px] text-[15px] leading-[1.65] text-foreground/85 sm:text-[16px] dark:text-emerald-50/80">
-              Every week, neighbors unite across Bangladesh to organize winter
-              clothes drives, tree plantations, and local cleanups that bring
-              warmth, dignity, and lasting hope.
+            <p className="mt-5 max-w-[440px] text-[15px] leading-[1.65] text-foreground/85 sm:text-[16px] dark:text-emerald-50/80">
+              Create, join, and track local social service events across
+              Bangladesh—from winter clothes distributions in Mirpur 10 and
+              blanket drives in Mohammadpur to neighborhood cleanups and tree
+              plantations.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3.5">
@@ -101,7 +107,7 @@ export function HeroSection() {
             className="w-full max-w-[320px] shrink-0 rounded-2xl bg-card/95 p-6 shadow-[0_24px_55px_-16px_rgba(10,61,49,0.22)] ring-1 ring-border/75 backdrop-blur-md lg:w-[252px] lg:self-center xl:w-[272px] dark:bg-card/92 dark:shadow-[0_24px_55px_-16px_rgba(0,0,0,0.6)]"
           >
             <div className="flex size-12 items-center justify-center rounded-full bg-primary/12 text-primary">
-              <Heart className="size-5" aria-hidden="true" />
+              <HeartHandshake className="size-5" aria-hidden="true" />
             </div>
 
             <h2 className="mt-4 font-heading text-[20px] leading-snug font-bold tracking-tight text-brand-deep dark:text-emerald-50">
@@ -111,8 +117,8 @@ export function HeroSection() {
             </h2>
 
             <p className="mt-2.5 text-[13.5px] leading-relaxed text-muted-foreground">
-              Your initiative helps us reach more neighborhoods and support more
-              families together.
+              Launch a neighborhood service event or volunteer nearby to bring
+              lasting support to more families.
             </p>
 
             <Button
@@ -121,7 +127,7 @@ export function HeroSection() {
               className="mt-5 h-10 w-full gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:bg-primary/90"
             >
               <span>Create an Event</span>
-              <Heart className="size-4" aria-hidden="true" />
+              <CalendarPlus className="size-4" aria-hidden="true" />
             </Button>
           </aside>
         </div>
