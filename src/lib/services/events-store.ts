@@ -1,9 +1,19 @@
 import { addDays, isBefore, startOfDay, subDays } from "date-fns";
+import type { EventType } from "@/config/events";
 import type { CommunityEvent, CreateEventInput } from "@/types/event";
 
-const LEGACY_EVENTS_KEY = "goodtogether_events_v1";
-const EVENTS_STORAGE_KEY = "goodtogether_events_v2";
+const LEGACY_KEYS = ["goodtogether_events_v2", "goodtogether_events_v1"] as const;
+const EVENTS_STORAGE_KEY = "goodtogether_events_v3";
 export const EVENTS_CHANGE_EVENT = "goodtogether-events-change";
+
+export interface UpdateEventPatch {
+  title: string;
+  description: string;
+  eventType: EventType;
+  thumbnailUrl: string;
+  location: string;
+  eventDate: string;
+}
 
 function offsetIsoDate(daysFromToday: number): string {
   return startOfDay(addDays(new Date(), daysFromToday)).toISOString();
@@ -26,9 +36,10 @@ function buildSeedEvents(): CommunityEvent[] {
         "https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=1200&q=80",
       location: "Mirpur 10, Dhaka",
       eventDate: offsetIsoDate(2),
-      creatorEmail: "community@goodtogether.org",
-      creatorName: "GoodTogether Relief Desk",
-      creatorPhotoURL: "",
+      creatorEmail: "ibrahim@goodtogether.org",
+      creatorName: "Ibrahim Khalil",
+      creatorPhotoURL:
+        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=160&q=80",
       createdAt: nowIso,
       participantsCount: 46,
     },
@@ -74,9 +85,10 @@ function buildSeedEvents(): CommunityEvent[] {
         "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80",
       location: "Uttara, Dhaka",
       eventDate: offsetIsoDate(8),
-      creatorEmail: "greendhaka@goodtogether.org",
-      creatorName: "Green Dhaka Collective",
-      creatorPhotoURL: "",
+      creatorEmail: "ibrahim@goodtogether.org",
+      creatorName: "Ibrahim Khalil",
+      creatorPhotoURL:
+        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=160&q=80",
       createdAt: nowIso,
       participantsCount: 39,
     },
@@ -234,20 +246,25 @@ function initializeStoreIfNeeded(): CommunityEvent[] {
   const seeds = buildSeedEvents();
   const seedIds = new Set(seeds.map((item) => item.id));
 
-  // Preserve any user-created custom events from v1 if present.
-  let migratedCustomEvents: CommunityEvent[] = [];
-  try {
-    const legacyRaw = window.localStorage.getItem(LEGACY_EVENTS_KEY);
-    if (legacyRaw) {
+  // Preserve any user-created custom events from previous local versions.
+  const migratedCustomEvents: CommunityEvent[] = [];
+  const seenCustomIds = new Set<string>();
+
+  for (const legacyKey of LEGACY_KEYS) {
+    try {
+      const legacyRaw = window.localStorage.getItem(legacyKey);
+      if (!legacyRaw) continue;
       const parsed = JSON.parse(legacyRaw) as CommunityEvent[];
-      if (Array.isArray(parsed)) {
-        migratedCustomEvents = parsed.filter(
-          (item) => item?.id && !seedIds.has(item.id),
-        );
+      if (!Array.isArray(parsed)) continue;
+      for (const item of parsed) {
+        if (item?.id && !seedIds.has(item.id) && !seenCustomIds.has(item.id)) {
+          seenCustomIds.add(item.id);
+          migratedCustomEvents.push(item);
+        }
       }
+    } catch {
+      // Ignore malformed legacy entries.
     }
-  } catch {
-    migratedCustomEvents = [];
   }
 
   const merged = [...migratedCustomEvents, ...seeds];
@@ -326,6 +343,20 @@ export function filterUpcomingEvents(
   return typeof limit === "number" ? upcoming.slice(0, limit) : upcoming;
 }
 
+export function filterEventsByCreator(
+  events: readonly CommunityEvent[],
+  creatorEmail: string,
+): CommunityEvent[] {
+  const normalized = creatorEmail.trim().toLowerCase();
+  if (!normalized) return [];
+  return events
+    .filter((item) => item.creatorEmail.trim().toLowerCase() === normalized)
+    .sort(
+      (a, b) =>
+        new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime(),
+    );
+}
+
 export function getUpcomingEvents(limit?: number): CommunityEvent[] {
   return filterUpcomingEvents(readStoredEvents(), limit);
 }
@@ -349,4 +380,68 @@ export function createLocalEvent(input: CreateEventInput): CommunityEvent {
 
   writeStoredEvents([newEvent, ...current]);
   return newEvent;
+}
+
+export function updateLocalEvent(
+  eventId: string,
+  requesterEmail: string,
+  patch: UpdateEventPatch,
+): { ok: true; event: CommunityEvent } | { ok: false; error: string } {
+  const current = readStoredEvents();
+  const targetIndex = current.findIndex((item) => item.id === eventId);
+
+  if (targetIndex === -1) {
+    return { ok: false, error: "Event could not be found." };
+  }
+
+  const existing = current[targetIndex];
+  if (
+    existing.creatorEmail.trim().toLowerCase() !==
+    requesterEmail.trim().toLowerCase()
+  ) {
+    return {
+      ok: false,
+      error: "You can only update events that you created.",
+    };
+  }
+
+  const updated: CommunityEvent = {
+    ...existing,
+    title: patch.title,
+    description: patch.description,
+    eventType: patch.eventType,
+    thumbnailUrl: patch.thumbnailUrl,
+    location: patch.location,
+    eventDate: patch.eventDate,
+  };
+
+  const next = [...current];
+  next[targetIndex] = updated;
+  writeStoredEvents(next);
+  return { ok: true, event: updated };
+}
+
+export function deleteLocalEvent(
+  eventId: string,
+  requesterEmail: string,
+): { ok: true } | { ok: false; error: string } {
+  const current = readStoredEvents();
+  const existing = current.find((item) => item.id === eventId);
+
+  if (!existing) {
+    return { ok: false, error: "Event could not be found." };
+  }
+
+  if (
+    existing.creatorEmail.trim().toLowerCase() !==
+    requesterEmail.trim().toLowerCase()
+  ) {
+    return {
+      ok: false,
+      error: "You can only delete events that you created.",
+    };
+  }
+
+  writeStoredEvents(current.filter((item) => item.id !== eventId));
+  return { ok: true };
 }
