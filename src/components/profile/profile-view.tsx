@@ -45,6 +45,7 @@ import {
 } from "@/config/events";
 import { useJoinedEvents } from "@/hooks/use-joined-events";
 import { useMyEvents } from "@/hooks/use-my-events";
+import { authClient } from "@/lib/auth-client";
 import { syncUserProfileInEventsStore } from "@/lib/services/events-store";
 import { cn } from "@/lib/utils";
 import {
@@ -96,7 +97,7 @@ function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
 }
 
 function ProfileWorkspace({ user }: { user: AuthUser }) {
-  const { setSessionUser, logout } = useAuth();
+  const { refetchSession, logout } = useAuth();
   const { events: myEvents } = useMyEvents(user.email);
   const { joinedEvents } = useJoinedEvents(user.email);
 
@@ -254,23 +255,30 @@ function ProfileWorkspace({ user }: { user: AuthUser }) {
     setIsSaving(true);
 
     try {
-      // Frontend local persistence until BetterAuth + Express/MongoDB PATCH /profile is connected.
-      await new Promise((resolve) => setTimeout(resolve, 340));
+      const { error } = await authClient.updateUser({
+        name: parsed.data.name,
+        image: parsed.data.photoURL || null,
+        location: parsed.data.location || "",
+        phone: parsed.data.phone || "",
+        bio: parsed.data.bio || "",
+        preferredCauses: parsed.data.preferredCauses,
+      });
 
-      const updatedUser: AuthUser = {
-        ...user,
+      if (error) {
+        toast.add({
+          title: "Profile update failed",
+          description:
+            error.message ||
+            "Could not save your profile changes right now. Please try again.",
+          type: "error",
+        });
+        return;
+      }
+
+      await refetchSession();
+      syncUserProfileInEventsStore(user.email, {
         name: parsed.data.name,
         photoURL: parsed.data.photoURL,
-        location: parsed.data.location || undefined,
-        phone: parsed.data.phone || undefined,
-        bio: parsed.data.bio || undefined,
-        preferredCauses: parsed.data.preferredCauses,
-      };
-
-      setSessionUser(updatedUser);
-      syncUserProfileInEventsStore(user.email, {
-        name: updatedUser.name,
-        photoURL: updatedUser.photoURL,
       });
 
       toast.add({
@@ -278,6 +286,13 @@ function ProfileWorkspace({ user }: { user: AuthUser }) {
         description:
           "Your display name, avatar, and community preferences have been saved.",
         type: "success",
+      });
+    } catch {
+      toast.add({
+        title: "Profile update failed",
+        description:
+          "Could not save your profile changes right now. Please try again.",
+        type: "error",
       });
     } finally {
       setIsSaving(false);

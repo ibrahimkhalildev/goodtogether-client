@@ -127,19 +127,3 @@ export function buildAuthRouteWithCallback(
   if (!callbackUrl || callbackUrl === "/") return route;
   return `${route}?callbackUrl=${encodeURIComponent(callbackUrl)}`;
 }
-
-export function deriveDisplayNameFromEmail(email: string): string {
-  const localPart = email.split("@")[0] ?? "Volunteer";
-  const cleaned = localPart
-    .replace(/[._-]+/g, " ")
-    .replace(/\d+/g, " ")
-    .trim();
-
-  if (!cleaned) return "Community Member";
-
-  return cleaned
-    .split(/\s+/)
-    .slice(0, 3)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(" ");
-}

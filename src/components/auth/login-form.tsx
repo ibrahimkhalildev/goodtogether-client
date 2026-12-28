@@ -16,23 +16,19 @@ import {
 } from "lucide-react";
 import { GoogleIcon } from "@/components/auth/google-icon";
 import { LoginFormSkeleton } from "@/components/auth/login-skeleton";
-import {
-  DEMO_COMMUNITY_USER,
-  useAuth,
-} from "@/components/providers/auth-provider";
+import { useAuth } from "@/components/providers/auth-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
+import { authClient } from "@/lib/auth-client";
 import {
   buildAuthRouteWithCallback,
-  deriveDisplayNameFromEmail,
   getSafeCallbackUrl,
   loginSchema,
 } from "@/lib/validators/auth";
-import type { AuthUser } from "@/types/auth";
 
 interface FieldErrors {
   email?: string;
@@ -51,7 +47,8 @@ function getInitials(name: string): string {
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, isAuthenticated, isPending, setSessionUser, logout } = useAuth();
+  const { user, isAuthenticated, isPending, refetchSession, logout } =
+    useAuth();
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -161,29 +158,29 @@ export function LoginForm() {
     setIsSubmitting(true);
 
     try {
-      // Frontend preview session until the BetterAuth + Express API is connected.
-      await new Promise((resolve) => setTimeout(resolve, 450));
+      const { data, error } = await authClient.signIn.email({
+        email: result.data.email.toLowerCase(),
+        password: result.data.password,
+      });
 
-      const normalizedEmail = result.data.email.toLowerCase();
-      const matchedDemo =
-        normalizedEmail === DEMO_COMMUNITY_USER.email.toLowerCase();
+      if (error) {
+        toast.add({
+          title: "Login failed",
+          description:
+            error.message || "Invalid email or password. Please try again.",
+          type: "error",
+        });
+        return;
+      }
 
-      const signedInUser: AuthUser = matchedDemo
-        ? DEMO_COMMUNITY_USER
-        : {
-            id: `local-${Date.now()}`,
-            name: deriveDisplayNameFromEmail(normalizedEmail),
-            email: normalizedEmail,
-            photoURL: "",
-          };
-
-      setSessionUser(signedInUser);
+      await refetchSession();
       toast.add({
         title: "Welcome back!",
-        description: `Signed in as ${signedInUser.name}.`,
+        description: `Signed in as ${data?.user?.name || result.data.email}.`,
         type: "success",
       });
       router.push(callbackUrl);
+      router.refresh();
     } catch {
       toast.add({
         title: "Login failed",
@@ -200,23 +197,34 @@ export function LoginForm() {
     setIsGoogleLoading(true);
 
     try {
-      // Frontend preview OAuth flow until BetterAuth Google provider is connected.
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      setSessionUser(DEMO_COMMUNITY_USER);
-      toast.add({
-        title: "Signed in with Google",
-        description: `Welcome back, ${DEMO_COMMUNITY_USER.name}!`,
-        type: "success",
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: callbackUrl,
       });
-      router.push(callbackUrl);
+
+      if (error) {
+        const isProviderMissing =
+          error.status === 404 ||
+          /provider not found/i.test(error.message ?? "");
+
+        toast.add({
+          title: isProviderMissing
+            ? "Google sign-in not configured"
+            : "Google sign-in failed",
+          description: isProviderMissing
+            ? "Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env and restart the server."
+            : error.message ||
+              "Unable to complete Google sign-in. Please try again.",
+          type: "error",
+        });
+        setIsGoogleLoading(false);
+      }
     } catch {
       toast.add({
         title: "Google sign-in failed",
         description: "Unable to complete Google sign-in. Please try again.",
         type: "error",
       });
-    } finally {
       setIsGoogleLoading(false);
     }
   };
@@ -395,13 +403,6 @@ export function LoginForm() {
           >
             Register
           </Link>
-        </p>
-
-        {/* Quiet preview-mode footnote until backend API is connected */}
-        <p className="mt-5 rounded-xl border border-primary/15 bg-accent/55 px-3.5 py-2.5 text-center text-[11.5px] leading-relaxed text-muted-foreground">
-          Preview mode active: enter any valid email and 6+ character password
-          (or use Google) to test the signed-in experience before backend
-          integration.
         </p>
       </div>
     </div>

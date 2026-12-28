@@ -19,16 +19,14 @@ import {
 } from "lucide-react";
 import { GoogleIcon } from "@/components/auth/google-icon";
 import { RegisterFormSkeleton } from "@/components/auth/register-skeleton";
-import {
-  DEMO_COMMUNITY_USER,
-  useAuth,
-} from "@/components/providers/auth-provider";
+import { useAuth } from "@/components/providers/auth-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
+import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import {
   buildAuthRouteWithCallback,
@@ -36,7 +34,6 @@ import {
   getSafeCallbackUrl,
   registerSchema,
 } from "@/lib/validators/auth";
-import type { AuthUser } from "@/types/auth";
 
 interface FieldErrors {
   name?: string;
@@ -69,7 +66,8 @@ function isPreviewableHttpUrl(value: string): boolean {
 export function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, isAuthenticated, isPending, setSessionUser, logout } = useAuth();
+  const { user, isAuthenticated, isPending, refetchSession, logout } =
+    useAuth();
 
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -201,23 +199,32 @@ export function RegisterForm() {
     setIsSubmitting(true);
 
     try {
-      // Frontend preview registration until BetterAuth + MongoDB API is connected.
-      await new Promise((resolve) => setTimeout(resolve, 480));
-
-      const createdUser: AuthUser = {
-        id: `member-${Date.now()}`,
+      const { data, error } = await authClient.signUp.email({
         name: result.data.name,
         email: result.data.email.toLowerCase(),
-        photoURL: result.data.photoURL,
-      };
+        password: result.data.password,
+        image: result.data.photoURL,
+      });
 
-      setSessionUser(createdUser);
+      if (error) {
+        toast.add({
+          title: "Registration failed",
+          description:
+            error.message ||
+            "Unable to create your account right now. Please try again.",
+          type: "error",
+        });
+        return;
+      }
+
+      await refetchSession();
       toast.add({
         title: "Account created!",
-        description: `Welcome to GoodTogether, ${createdUser.name}.`,
+        description: `Welcome to GoodTogether, ${data?.user?.name || result.data.name}.`,
         type: "success",
       });
       router.push(callbackUrl);
+      router.refresh();
     } catch {
       toast.add({
         title: "Registration failed",
@@ -234,23 +241,34 @@ export function RegisterForm() {
     setIsGoogleLoading(true);
 
     try {
-      // Frontend preview Google OAuth until BetterAuth Google provider is connected.
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      setSessionUser(DEMO_COMMUNITY_USER);
-      toast.add({
-        title: "Welcome to GoodTogether!",
-        description: `Signed in with Google as ${DEMO_COMMUNITY_USER.name}.`,
-        type: "success",
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: callbackUrl,
       });
-      router.push(callbackUrl);
+
+      if (error) {
+        const isProviderMissing =
+          error.status === 404 ||
+          /provider not found/i.test(error.message ?? "");
+
+        toast.add({
+          title: isProviderMissing
+            ? "Google sign-up not configured"
+            : "Google sign-up failed",
+          description: isProviderMissing
+            ? "Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env and restart the server."
+            : error.message ||
+              "Could not connect with Google right now. Please try again.",
+          type: "error",
+        });
+        setIsGoogleLoading(false);
+      }
     } catch {
       toast.add({
         title: "Google sign-up failed",
         description: "Could not connect with Google right now. Please try again.",
         type: "error",
       });
-    } finally {
       setIsGoogleLoading(false);
     }
   };

@@ -33,7 +33,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 | **Styling & Components** | Tailwind CSS `4.3.3` (`@tailwindcss/turbopack`), `shadcn/ui` (`base-nova` built on `@base-ui/react`), `lucide-react`, `next-themes`, `tw-animate-css` |
 | **Forms, Dates & Validation** | `zod` v4 (`^4.6.7`), `date-fns` v4 (`^4.4.0`), `react-day-picker` v10 (`^10.0.3`) |
 | **Typography** | `Plus Jakarta Sans` (`--font-heading`), `Geist` (`--font-sans`), `Geist Mono` (`--font-mono`) via `next/font/google` |
-| **Database / Auth Status** | `mongodb` (`^8.0.0`) is installed; authentication and event CRUD currently run in **`localStorage` preview mode** awaiting BetterAuth + Express/MongoDB/JWT backend integration |
+| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `nextCookies()`); events & joins currently run in `localStorage` awaiting MongoDB API routes |
 
 ### Common Commands
 - `npm run dev` — Start local Next.js development server (Turbopack)
@@ -69,6 +69,8 @@ goodtogether-client/
     ├── app/                          # Next.js App Router
     │   ├── globals.css               # Tailwind v4 theme tokens & OKLCH light/dark palettes
     │   ├── layout.tsx                # RootLayout: Google Fonts, metadata, AppProviders
+    │   ├── api/auth/[...all]/
+    │   │   └── route.ts              # Better Auth catch-all Route Handler (toNextJsHandler)
     │   ├── (auth)/                   # Route group: standalone auth shell (no site header/footer)
     │   │   ├── layout.tsx
     │   │   ├── login/page.tsx        # /login
@@ -92,7 +94,7 @@ goodtogether-client/
     │   ├── auth/                     # Auth layout, forms, showcases, skeletons & route guard
     │   │   ├── auth-page-shell.tsx   # Standalone branded auth wrapper (logo, home link, theme toggle)
     │   │   ├── google-icon.tsx
-    │   │   ├── login-form.tsx        # Email/password + Google preview login, callbackUrl redirect
+    │   │   ├── login-form.tsx        # Email/password + Google OAuth login (Better Auth), callbackUrl redirect
     │   │   ├── login-showcase.tsx
     │   │   ├── login-skeleton.tsx
     │   │   ├── protected-route.tsx   # Hydration-safe client auth guard -> /login?callbackUrl=...
@@ -139,7 +141,7 @@ goodtogether-client/
     │   │   └── profile-view.tsx      # Protected profile editor, live identity card, completeness & activity
     │   ├── providers/                # Global client context providers
     │   │   ├── app-providers.tsx     # ThemeProvider -> AuthProvider -> TooltipProvider -> Toaster
-    │   │   └── auth-provider.tsx     # Preview auth context (localStorage + useSyncExternalStore)
+    │   │   └── auth-provider.tsx     # Better Auth React session context (authClient.useSession + signOut)
     │   └── ui/                       # shadcn/ui primitives (@base-ui/react + Tailwind)
     ├── config/                       # Static domain constants & navigation metadata
     │   ├── events.ts                 # EVENT_TYPES, EVENT_LOCATIONS, timeframes, thumbnail presets, join roles & highlights
@@ -153,8 +155,12 @@ goodtogether-client/
     │   ├── use-past-events.ts        # Reactive date-expired past events hook (most recent first)
     │   └── use-upcoming-events.ts    # Reactive future-dated upcoming events hook
     ├── lib/                          # Utilities, services & schemas
+    │   ├── auth.ts                   # Better Auth server config (MongoDB adapter, Email/Password, Google OAuth, additionalFields, nextCookies)
+    │   ├── auth-client.ts            # Better Auth React client (createAuthClient + inferAdditionalFields)
     │   ├── highlighter.tsx           # Shiki highlighter setup
     │   ├── utils.ts                  # cn() class merging helper
+    │   ├── db/
+    │   │   └── mongodb.ts            # HMR-safe MongoClient/Db singleton & MONGODB_URI readiness guard
     │   ├── files/                    # Public asset URL builder & upload validation (image/pdf/audio/video)
     │   │   ├── constants.ts
     │   │   ├── index.ts
@@ -184,21 +190,22 @@ goodtogether-client/
 | `/joined-events` | `(main)` | Protected | Static (`○`) | Volunteer schedule showing all events joined by the signed-in user (date-sorted, searchable, leave confirmation) |
 | `/manage-events` | `(main)` | Protected | Static (`○`) | Organizer dashboard showing only the signed-in user's events with stats, `EditEventDialog`, and `DeleteEventDialog` |
 | `/profile` | `(main)` | Protected | Static (`○`) | Member profile studio with live identity preview card, completeness meter, validated profile editor, and live activity snapshot |
-| `/login` | `(auth)` | Public | Static (`○`) | Standalone split-card login (email/password + Google preview) preserving `callbackUrl` |
+| `/login` | `(auth)` | Public | Static (`○`) | Standalone split-card login (Better Auth email/password + Google OAuth) preserving `callbackUrl` |
 | `/register` | `(auth)` | Public | Static (`○`) | Standalone split-card registration with live avatar preview and live password checklist |
 
 ### Linked / Planned Features Not Yet Implemented
 - Interactive newsletter subscription submission in `src/components/layout/footer-newsletter.tsx`.
-- Backend integration: replacing `localStorage` preview flows in `auth-provider.tsx`, `login-form.tsx`, `register-form.tsx`, and `events-store.ts` with BetterAuth + Express/MongoDB/JWT APIs.
+- Events & joined-events backend migration: replacing `localStorage` CRUD in `events-store.ts` with MongoDB API routes protected by Better Auth server sessions (`getAuth().api.getSession`).
 
 ---
 
 ## 4. State, Persistence & Validation Architecture
 
-- **Auth Preview Store (`src/components/providers/auth-provider.tsx`)**
-  - Persists `AuthUser` in `localStorage` under `goodtogether_auth_session` and synchronizes across tabs/components via `storage` and `goodtogether-auth-change`.
-  - Exports `DEMO_COMMUNITY_USER` (`ibrahim@goodtogether.org`), used by preview Google sign-in and matched to seeded organizer events.
-  - `ProtectedRoute` waits for client hydration (`isPending === false`) before redirecting unauthenticated users to `/login?callbackUrl=<pathname>`.
+- **Authentication (Better Auth + MongoDB)**
+  - Server config lives in `src/lib/auth.ts` (mounted at `src/app/api/auth/[...all]/route.ts`) backed by `mongodbAdapter` (`src/lib/db/mongodb.ts`) with `emailAndPassword` (`minPasswordLength: 6`), optional Google OAuth (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`), custom profile `additionalFields` (`location`, `phone`, `bio`, `preferredCauses`), and `nextCookies()`.
+  - Client session state lives in `src/lib/auth-client.ts` + `src/components/providers/auth-provider.tsx` (`authClient.useSession()`).
+  - Required env vars are documented in `.env.example` (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `MONGODB_URI`, optional `MONGODB_DB_NAME`, `MONGODB_TRANSACTIONS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
+  - `ProtectedRoute` waits for client hydration and session resolution (`isPending === false`) before redirecting unauthenticated users to `/login?callbackUrl=<pathname>`.
 - **Events & Join Store (`src/lib/services/events-store.ts`)**
   - Events live in `localStorage` under `goodtogether_events_v6` (seeding 12 upcoming + 6 completed Bangladesh events with 18 unique thumbnails).
   - Joined records live in `localStorage` under `goodtogether_joined_events_v1` (`JoinedEventRecord`).
