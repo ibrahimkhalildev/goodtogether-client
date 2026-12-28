@@ -81,6 +81,8 @@ goodtogether-client/
     │       │   └── page.tsx          # /events/[id] (Partial Prerendered dynamic route)
     │       ├── create-event/
     │       │   └── page.tsx          # /create-event (Protected)
+    │       ├── joined-events/
+    │       │   └── page.tsx          # /joined-events (Protected)
     │       └── manage-events/
     │           └── page.tsx          # /manage-events (Protected)
     ├── components/
@@ -103,6 +105,10 @@ goodtogether-client/
     │   │   ├── event-details-skeleton.tsx
     │   │   ├── event-details-view.tsx # Full detail view, role picker, auth-aware Join/Leave, related drives
     │   │   ├── event-form.tsx        # Reusable 3-step Zod-validated form (future-only date picker, presets)
+    │   │   ├── joined-event-card.tsx # Joined drive card with role receipt, View Event & Leave actions
+    │   │   ├── joined-events-skeleton.tsx
+    │   │   ├── joined-events-view.tsx # Protected volunteer schedule (stats, search, status/sort filters)
+    │   │   ├── leave-event-dialog.tsx # AlertDialog confirmation to cancel participation
     │   │   ├── live-event-preview.tsx # Sticky live EventCard preview + publish readiness meter
     │   │   ├── manage-event-card.tsx # Organizer card with View, Edit, Delete actions
     │   │   ├── manage-events-skeleton.tsx
@@ -132,6 +138,7 @@ goodtogether-client/
     ├── hooks/                        # Custom React hooks
     │   ├── use-event-details.ts      # useEventDetails() & useJoinedEventIds() reactive store hooks
     │   ├── use-highlighted-code.ts   # Shiki code highlight helper
+    │   ├── use-joined-events.ts      # Reactive user-scoped joined events hook (date-sorted)
     │   ├── use-mobile.ts             # Responsive breakpoint hook (shadcn boilerplate)
     │   ├── use-my-events.ts          # Reactive creator-scoped events hook
     │   └── use-upcoming-events.ts    # Reactive future-dated upcoming events hook
@@ -164,12 +171,12 @@ goodtogether-client/
 | `/upcoming-events` | `(main)` | Public | Static (`○`) | Searchable/filterable/sortable directory of future-dated events (`?q`, `?location`, `?type`, `?when`, `?date`) |
 | `/events/[id]` | `(main)` | Public (Join requires login) | Partial Prerender (`◐`) | Full event details, organizer/volunteer roster, role-based Join/Leave workflow, and related upcoming drives |
 | `/create-event` | `(main)` | Protected | Static (`○`) | 2-column Organizer Studio with 3-step validated `EventForm` + sticky `LiveEventPreview` |
+| `/joined-events` | `(main)` | Protected | Static (`○`) | Volunteer schedule showing all events joined by the signed-in user (date-sorted, searchable, leave confirmation) |
 | `/manage-events` | `(main)` | Protected | Static (`○`) | Organizer dashboard showing only the signed-in user's events with stats, `EditEventDialog`, and `DeleteEventDialog` |
 | `/login` | `(auth)` | Public | Static (`○`) | Standalone split-card login (email/password + Google preview) preserving `callbackUrl` |
 | `/register` | `(auth)` | Public | Static (`○`) | Standalone split-card registration with live avatar preview and live password checklist |
 
 ### Linked / Planned Features Not Yet Implemented
-- `/joined-events` — Track events joined by the signed-in user (already linked in `USER_DROPDOWN_ITEMS` and footer; backed by `goodtogether_joined_events_v1` in `events-store.ts`).
 - `/profile` — View and edit user profile details (linked in `USER_DROPDOWN_ITEMS` and footer).
 - Home page `#features` and `#gallery` sections (referenced in header/footer navigation; `public/images/gallery/` is currently empty).
 - Interactive newsletter subscription submission in `src/components/layout/footer-newsletter.tsx`.

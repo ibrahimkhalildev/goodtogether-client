@@ -56,3 +56,8 @@ export interface JoinEventInput {
   userPhotoURL: string;
   role?: JoinParticipationRole;
 }
+
+export interface JoinedEventItem {
+  record: JoinedEventRecord;
+  event: CommunityEvent;
+}

@@ -857,15 +857,13 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
                     </div>
 
                     <Button
-                      type="button"
-                      disabled
-                      className="h-12 w-full gap-2 rounded-xl border border-primary/30 bg-primary/15 text-sm font-semibold text-brand-deep opacity-100 dark:text-emerald-100"
+                      nativeButton={false}
+                      render={<Link href="/joined-events" />}
+                      className="h-11 w-full gap-2 rounded-xl border border-white/10 bg-brand-deep text-sm font-semibold text-brand-deep-foreground shadow-xs transition-all hover:bg-brand-deep/90 dark:border-emerald-300/20"
                     >
-                      <CalendarCheck2
-                        className="size-4 text-primary"
-                        aria-hidden="true"
-                      />
-                      <span>Joined Event</span>
+                      <CalendarCheck2 className="size-4" aria-hidden="true" />
+                      <span>View My Joined Events</span>
+                      <ArrowRight className="size-4" aria-hidden="true" />
                     </Button>
 
                     <Button

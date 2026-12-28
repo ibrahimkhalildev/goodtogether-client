@@ -3,6 +3,7 @@ import type { EventType } from "@/config/events";
 import type {
   CommunityEvent,
   CreateEventInput,
+  JoinedEventItem,
   JoinedEventRecord,
   JoinEventInput,
 } from "@/types/event";
@@ -558,6 +559,35 @@ export function filterJoinRecordsByEvent(
       (a, b) =>
         new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime(),
     );
+}
+
+export function filterJoinedEventsByUser(
+  events: readonly CommunityEvent[],
+  records: readonly JoinedEventRecord[],
+  userEmail?: string | null,
+): JoinedEventItem[] {
+  const normalized = userEmail?.trim().toLowerCase();
+  if (!normalized) return [];
+
+  const eventsById = new Map<string, CommunityEvent>();
+  for (const item of events) {
+    eventsById.set(item.id, item);
+  }
+
+  const matched: JoinedEventItem[] = [];
+  for (const record of records) {
+    if (record.userEmail.trim().toLowerCase() !== normalized) continue;
+    const event = eventsById.get(record.eventId);
+    if (!event) continue;
+    matched.push({ record, event });
+  }
+
+  // Default order: soonest event date first.
+  return matched.sort(
+    (a, b) =>
+      new Date(a.event.eventDate).getTime() -
+      new Date(b.event.eventDate).getTime(),
+  );
 }
 
 export function joinLocalEvent(
