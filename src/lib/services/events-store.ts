@@ -8,8 +8,12 @@ import type {
   JoinEventInput,
 } from "@/types/event";
 
-const LEGACY_KEYS = ["goodtogether_events_v2", "goodtogether_events_v1"] as const;
-const EVENTS_STORAGE_KEY = "goodtogether_events_v3";
+const LEGACY_KEYS = [
+  "goodtogether_events_v3",
+  "goodtogether_events_v2",
+  "goodtogether_events_v1",
+] as const;
+const EVENTS_STORAGE_KEY = "goodtogether_events_v4";
 export const EVENTS_CHANGE_EVENT = "goodtogether-events-change";
 
 const JOINED_EVENTS_STORAGE_KEY = "goodtogether_joined_events_v1";
@@ -231,22 +235,111 @@ function buildSeedEvents(): CommunityEvent[] {
     },
     {
       id: "evt-past-archive-sample",
-      title: "Autumn Park Cleanup (Completed Archive)",
+      title: "Gulshan Lakefront Autumn Cleanup Drive",
       description:
-        "Past-dated community cleanup archived for record-keeping; excluded automatically from Upcoming Events.",
+        "Neighbors, youth clubs, and local park stewards came together to clear 42 bags of plastic waste and restore walking trails along Gulshan Lake.",
       eventType: "Cleanup",
       thumbnailUrl:
-        "https://images.unsplash.com/photo-1618477461853-cf6ed80faba5?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1621451537084-482c73073a0f?auto=format&fit=crop&w=1200&q=80",
       location: "Gulshan, Dhaka",
       eventDate: pastIsoDate(5),
       creatorEmail: "community@goodtogether.org",
       creatorName: "GoodTogether Relief Desk",
       creatorPhotoURL: "",
       createdAt: nowIso,
-      participantsCount: 35,
+      participantsCount: 68,
+    },
+    {
+      id: "evt-past-barishal-eye-camp",
+      title: "Free Senior Eye Checkup & Reading Glasses Camp",
+      description:
+        "Volunteer optometrists and nursing students provided free vision screenings and distributed 180 pairs of reading spectacles to elderly residents.",
+      eventType: "Healthcare",
+      thumbnailUrl:
+        "https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=1200&q=80",
+      location: "Sadar Road, Barishal",
+      eventDate: pastIsoDate(11),
+      creatorEmail: "health@goodtogether.org",
+      creatorName: "CarePulse Volunteers",
+      creatorPhotoURL: "",
+      createdAt: nowIso,
+      participantsCount: 86,
+    },
+    {
+      id: "evt-past-savar-sapling-belt",
+      title: "Savar 500-Sapling Green Corridor Plantation",
+      description:
+        "Planted native mahogany, neem, and fruit saplings along school roads and community playgrounds with neighborhood families and college eco-clubs.",
+      eventType: "Plantation",
+      thumbnailUrl:
+        "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=1200&q=80",
+      location: "Savar, Dhaka",
+      eventDate: pastIsoDate(19),
+      creatorEmail: "greendhaka@goodtogether.org",
+      creatorName: "Green Dhaka Collective",
+      creatorPhotoURL: "",
+      createdAt: nowIso,
+      participantsCount: 78,
+    },
+    {
+      id: "evt-past-khulna-book-fair",
+      title: "Neighborhood Youth Library & Storybook Drive",
+      description:
+        "Collected and cataloged 1,200 Bangla and English storybooks to launch a free weekend reading corner for primary school students in Sonadanga.",
+      eventType: "Education",
+      thumbnailUrl:
+        "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80",
+      location: "Sonadanga, Khulna",
+      eventDate: pastIsoDate(27),
+      creatorEmail: "learn@goodtogether.org",
+      creatorName: "Bright Steps Youth",
+      creatorPhotoURL: "",
+      createdAt: nowIso,
+      participantsCount: 52,
+    },
+    {
+      id: "evt-past-feni-relief-pack",
+      title: "Emergency Flood Relief & Family Hygiene Kits",
+      description:
+        "Coordinated volunteer dispatch of dry food packs, clean drinking water tablets, and essential household kits to flood-affected families across Feni.",
+      eventType: "Donation",
+      thumbnailUrl:
+        "https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1200&q=80",
+      location: "Feni & Cumilla Corridor",
+      eventDate: pastIsoDate(36),
+      creatorEmail: "ibrahim@goodtogether.org",
+      creatorName: "Ibrahim Khalil",
+      creatorPhotoURL:
+        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=160&q=80",
+      createdAt: nowIso,
+      participantsCount: 112,
+    },
+    {
+      id: "evt-past-mirpur-evening-meals",
+      title: "Mirpur 11 Community Hot Meal & Nutrition Drive",
+      description:
+        "Volunteers cooked, packed, and served 600 warm nutritious dinner boxes for daily-wage workers and hospital attendants near Mirpur 11.",
+      eventType: "Food Drive",
+      thumbnailUrl:
+        "https://images.unsplash.com/photo-1593113646773-028c64a8f1b8?auto=format&fit=crop&w=1200&q=80",
+      location: "Mirpur 11, Dhaka",
+      eventDate: pastIsoDate(48),
+      creatorEmail: "care@goodtogether.org",
+      creatorName: "Dhaka Care Network",
+      creatorPhotoURL: "",
+      createdAt: nowIso,
+      participantsCount: 94,
     },
   ];
 }
+
+const NEW_PAST_SEED_IDS = new Set([
+  "evt-past-barishal-eye-camp",
+  "evt-past-savar-sapling-belt",
+  "evt-past-khulna-book-fair",
+  "evt-past-feni-relief-pack",
+  "evt-past-mirpur-evening-meals",
+]);
 
 const EMPTY_EVENTS: CommunityEvent[] = [];
 let cachedRaw: string | null | undefined = undefined;
@@ -256,7 +349,35 @@ function initializeStoreIfNeeded(): CommunityEvent[] {
   const seeds = buildSeedEvents();
   const seedIds = new Set(seeds.map((item) => item.id));
 
-  // Preserve any user-created custom events from previous local versions.
+  // If migrating directly from v3, preserve every existing event (including
+  // updated volunteer counts, edits, and custom drives) and append only the
+  // newly introduced past-archive seed entries.
+  try {
+    const v3Raw = window.localStorage.getItem("goodtogether_events_v3");
+    if (v3Raw) {
+      const parsedV3 = JSON.parse(v3Raw) as CommunityEvent[];
+      if (Array.isArray(parsedV3) && parsedV3.length > 0) {
+        const existingIds = new Set(parsedV3.map((item) => item.id));
+        const addedPastSeeds = seeds.filter(
+          (item) => NEW_PAST_SEED_IDS.has(item.id) && !existingIds.has(item.id),
+        );
+        const migrated = [...parsedV3, ...addedPastSeeds];
+        const serialized = JSON.stringify(migrated);
+        try {
+          window.localStorage.setItem(EVENTS_STORAGE_KEY, serialized);
+        } catch {
+          // Ignore quota errors.
+        }
+        cachedRaw = serialized;
+        cachedEvents = migrated;
+        return migrated;
+      }
+    }
+  } catch {
+    // Fall through to legacy migration.
+  }
+
+  // Preserve any user-created custom events from earlier local versions.
   const migratedCustomEvents: CommunityEvent[] = [];
   const seenCustomIds = new Set<string>();
 
@@ -351,6 +472,21 @@ export function filterUpcomingEvents(
     );
 
   return typeof limit === "number" ? upcoming.slice(0, limit) : upcoming;
+}
+
+export function filterPastEvents(
+  events: readonly CommunityEvent[],
+  limit?: number,
+): CommunityEvent[] {
+  const todayStart = startOfDay(new Date());
+  const past = events
+    .filter((item) => isBefore(startOfDay(new Date(item.eventDate)), todayStart))
+    .sort(
+      (a, b) =>
+        new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime(),
+    );
+
+  return typeof limit === "number" ? past.slice(0, limit) : past;
 }
 
 export function filterEventsByCreator(

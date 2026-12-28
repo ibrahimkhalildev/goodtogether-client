@@ -119,7 +119,8 @@ goodtogether-client/
     │   │   ├── hero-achievements.tsx # 4-card community impact metrics strip
     │   │   ├── hero-search-bar.tsx   # Overlapping quick-finder bar routing to /upcoming-events or /create-event
     │   │   ├── hero-section.tsx      # Full-width hero banner, dual CTAs, floating action card
-    │   │   └── platform-features.tsx # Split-tone asymmetric bento Platform Features section (#features)
+    │   │   ├── platform-features.tsx # Split-tone asymmetric bento Platform Features section (#features)
+    │   │   └── recent-upcoming-events.tsx # Live 6-event showcase (Spotlight + Trio + Horizontal Duo) with cause filters
     │   ├── layout/                   # Global site chrome
     │   │   ├── brand-logo.tsx        # Logo + GoodTogether wordmark (default & inverted variants)
     │   │   ├── footer-newsletter.tsx # Overlapping top-footer newsletter section (#newsletter)
@@ -168,7 +169,7 @@ goodtogether-client/
 ### Implemented Routes
 | Route | Group | Access | Prerender Mode | Purpose |
 | --- | --- | --- | --- | --- |
-| `/` | `(main)` | Public | Static (`○`) | Home page with `HeroSection`, `HeroSearchBar`, `HeroAchievements`, and `PlatformFeatures` (`#features`) |
+| `/` | `(main)` | Public | Static (`○`) | Home page with `HeroSection`, `HeroSearchBar`, `HeroAchievements`, `PlatformFeatures` (`#features`), and `RecentUpcomingEvents` |
 | `/upcoming-events` | `(main)` | Public | Static (`○`) | Searchable/filterable/sortable directory of future-dated events (`?q`, `?location`, `?type`, `?when`, `?date`) |
 | `/events/[id]` | `(main)` | Public (Join requires login) | Partial Prerender (`◐`) | Full event details, organizer/volunteer roster, role-based Join/Leave workflow, and related upcoming drives |
 | `/create-event` | `(main)` | Protected | Static (`○`) | 2-column Organizer Studio with 3-step validated `EventForm` + sticky `LiveEventPreview` |
