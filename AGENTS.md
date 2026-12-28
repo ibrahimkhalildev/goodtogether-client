@@ -118,7 +118,8 @@ goodtogether-client/
     │   ├── home/                     # Landing page modules
     │   │   ├── hero-achievements.tsx # 4-card community impact metrics strip
     │   │   ├── hero-search-bar.tsx   # Overlapping quick-finder bar routing to /upcoming-events or /create-event
-    │   │   └── hero-section.tsx      # Full-width hero banner, dual CTAs, floating action card
+    │   │   ├── hero-section.tsx      # Full-width hero banner, dual CTAs, floating action card
+    │   │   └── platform-features.tsx # Split-tone asymmetric bento Platform Features section (#features)
     │   ├── layout/                   # Global site chrome
     │   │   ├── brand-logo.tsx        # Logo + GoodTogether wordmark (default & inverted variants)
     │   │   ├── footer-newsletter.tsx # Overlapping top-footer newsletter section (#newsletter)
@@ -167,7 +168,7 @@ goodtogether-client/
 ### Implemented Routes
 | Route | Group | Access | Prerender Mode | Purpose |
 | --- | --- | --- | --- | --- |
-| `/` | `(main)` | Public | Static (`○`) | Home page with `HeroSection`, `HeroSearchBar`, and `HeroAchievements` |
+| `/` | `(main)` | Public | Static (`○`) | Home page with `HeroSection`, `HeroSearchBar`, `HeroAchievements`, and `PlatformFeatures` (`#features`) |
 | `/upcoming-events` | `(main)` | Public | Static (`○`) | Searchable/filterable/sortable directory of future-dated events (`?q`, `?location`, `?type`, `?when`, `?date`) |
 | `/events/[id]` | `(main)` | Public (Join requires login) | Partial Prerender (`◐`) | Full event details, organizer/volunteer roster, role-based Join/Leave workflow, and related upcoming drives |
 | `/create-event` | `(main)` | Protected | Static (`○`) | 2-column Organizer Studio with 3-step validated `EventForm` + sticky `LiveEventPreview` |
@@ -178,7 +179,7 @@ goodtogether-client/
 
 ### Linked / Planned Features Not Yet Implemented
 - `/profile` — View and edit user profile details (linked in `USER_DROPDOWN_ITEMS` and footer).
-- Home page `#features` and `#gallery` sections (referenced in header/footer navigation; `public/images/gallery/` is currently empty).
+- Home page `#gallery` section (referenced in header/footer navigation; `public/images/gallery/` is currently empty).
 - Interactive newsletter subscription submission in `src/components/layout/footer-newsletter.tsx`.
 - Backend integration: replacing `localStorage` preview flows in `auth-provider.tsx`, `login-form.tsx`, `register-form.tsx`, and `events-store.ts` with BetterAuth + Express/MongoDB/JWT APIs.
 
