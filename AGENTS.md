@@ -61,7 +61,8 @@ goodtogether-client/
 │   └── images/
 │       ├── avatars/
 │       ├── banners/                  # hero-community.jpg, login-community.jpg, register-community.jpg
-│       ├── gallery/                  # Reserved for Home page community gallery
+│       ├── events/                   # 6 bespoke local upcoming drive photos (Mirpur, Mohammadpur, Dhanmondi, Uttara, Old Dhaka, Sylhet)
+│       ├── gallery/                  # 6 unique completed drive photos for PastEventsGallery
 │       ├── icons/                    # favicon.ico
 │       └── logo/                     # GetTogather Logo.png
 └── src/
@@ -119,6 +120,7 @@ goodtogether-client/
     │   │   ├── hero-achievements.tsx # 4-card community impact metrics strip
     │   │   ├── hero-search-bar.tsx   # Overlapping quick-finder bar routing to /upcoming-events or /create-event
     │   │   ├── hero-section.tsx      # Full-width hero banner, dual CTAs, floating action card
+    │   │   ├── past-events-gallery.tsx # Expired/completed drives photo mosaic & memory lightbox (#gallery)
     │   │   ├── platform-features.tsx # Split-tone asymmetric bento Platform Features section (#features)
     │   │   └── recent-upcoming-events.tsx # Live 6-event showcase (Spotlight + Trio + Horizontal Duo) with cause filters
     │   ├── layout/                   # Global site chrome
@@ -143,6 +145,7 @@ goodtogether-client/
     │   ├── use-joined-events.ts      # Reactive user-scoped joined events hook (date-sorted)
     │   ├── use-mobile.ts             # Responsive breakpoint hook (shadcn boilerplate)
     │   ├── use-my-events.ts          # Reactive creator-scoped events hook
+    │   ├── use-past-events.ts        # Reactive date-expired past events hook (most recent first)
     │   └── use-upcoming-events.ts    # Reactive future-dated upcoming events hook
     ├── lib/                          # Utilities, services & schemas
     │   ├── highlighter.tsx           # Shiki highlighter setup
@@ -169,7 +172,7 @@ goodtogether-client/
 ### Implemented Routes
 | Route | Group | Access | Prerender Mode | Purpose |
 | --- | --- | --- | --- | --- |
-| `/` | `(main)` | Public | Static (`○`) | Home page with `HeroSection`, `HeroSearchBar`, `HeroAchievements`, `PlatformFeatures` (`#features`), and `RecentUpcomingEvents` |
+| `/` | `(main)` | Public | Static (`○`) | Home page with `HeroSection`, `HeroSearchBar`, `HeroAchievements`, `PlatformFeatures` (`#features`), `RecentUpcomingEvents`, and `PastEventsGallery` (`#gallery`) |
 | `/upcoming-events` | `(main)` | Public | Static (`○`) | Searchable/filterable/sortable directory of future-dated events (`?q`, `?location`, `?type`, `?when`, `?date`) |
 | `/events/[id]` | `(main)` | Public (Join requires login) | Partial Prerender (`◐`) | Full event details, organizer/volunteer roster, role-based Join/Leave workflow, and related upcoming drives |
 | `/create-event` | `(main)` | Protected | Static (`○`) | 2-column Organizer Studio with 3-step validated `EventForm` + sticky `LiveEventPreview` |
@@ -180,7 +183,6 @@ goodtogether-client/
 
 ### Linked / Planned Features Not Yet Implemented
 - `/profile` — View and edit user profile details (linked in `USER_DROPDOWN_ITEMS` and footer).
-- Home page `#gallery` section (referenced in header/footer navigation; `public/images/gallery/` is currently empty).
 - Interactive newsletter subscription submission in `src/components/layout/footer-newsletter.tsx`.
 - Backend integration: replacing `localStorage` preview flows in `auth-provider.tsx`, `login-form.tsx`, `register-form.tsx`, and `events-store.ts` with BetterAuth + Express/MongoDB/JWT APIs.
 
@@ -193,7 +195,7 @@ goodtogether-client/
   - Exports `DEMO_COMMUNITY_USER` (`ibrahim@goodtogether.org`), used by preview Google sign-in and matched to seeded organizer events.
   - `ProtectedRoute` waits for client hydration (`isPending === false`) before redirecting unauthenticated users to `/login?callbackUrl=<pathname>`.
 - **Events & Join Store (`src/lib/services/events-store.ts`)**
-  - Events live in `localStorage` under `goodtogether_events_v3` (auto-migrating custom events from `v1`/`v2` and seeding 12 upcoming Bangladesh events + 1 archived past event).
+  - Events live in `localStorage` under `goodtogether_events_v6` (seeding 12 upcoming + 6 completed Bangladesh events with 18 unique thumbnails).
   - Joined records live in `localStorage` under `goodtogether_joined_events_v1` (`JoinedEventRecord`).
   - `updateLocalEvent` and `deleteLocalEvent` enforce creator-email ownership; deleting an event also purges orphaned join records.
   - `joinLocalEvent` blocks past-dated events and duplicate joins, records the user's participation role, and increments `participantsCount`; `leaveLocalEvent` reverses both atomically.

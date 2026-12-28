@@ -51,7 +51,7 @@ export const EVENT_THUMBNAIL_PRESETS: readonly ThumbnailPreset[] = [
   {
     label: "Cleanup",
     eventType: "Cleanup",
-    url: "https://images.unsplash.com/photo-1618477461853-cf6ed80faba5?auto=format&fit=crop&w=1200&q=80",
+    url: "https://images.unsplash.com/photo-1621451537084-482c73073a0f?auto=format&fit=crop&w=1200&q=80",
   },
   {
     label: "Tree Plantation",

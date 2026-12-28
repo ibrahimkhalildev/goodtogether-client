@@ -40,10 +40,9 @@ export const eventFormSchema = z.object({
     .string()
     .trim()
     .min(1, "Thumbnail image URL is required.")
-    .check(z.url("Please enter a valid thumbnail image URL."))
     .refine(
-      (value) => /^https?:\/\//i.test(value),
-      "Thumbnail URL must start with http:// or https://.",
+      (value) => isPreviewableImageUrl(value),
+      "Please enter a valid http(s) image URL or local /images/... path.",
     ),
   description: z
     .string()
@@ -57,6 +56,7 @@ export type ValidatedEventForm = z.infer<typeof eventFormSchema>;
 
 export function isPreviewableImageUrl(value: string): boolean {
   const trimmed = value.trim();
+  if (/^\/images\/[^\s]+$/i.test(trimmed)) return true;
   if (!/^https?:\/\//i.test(trimmed)) return false;
   try {
     new URL(trimmed);

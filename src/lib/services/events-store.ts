@@ -1,5 +1,6 @@
 import { addDays, isBefore, startOfDay, subDays } from "date-fns";
 import type { EventType } from "@/config/events";
+import { getFileUrl } from "@/lib/files";
 import type {
   CommunityEvent,
   CreateEventInput,
@@ -8,12 +9,7 @@ import type {
   JoinEventInput,
 } from "@/types/event";
 
-const LEGACY_KEYS = [
-  "goodtogether_events_v3",
-  "goodtogether_events_v2",
-  "goodtogether_events_v1",
-] as const;
-const EVENTS_STORAGE_KEY = "goodtogether_events_v4";
+const EVENTS_STORAGE_KEY = "goodtogether_events_v6";
 export const EVENTS_CHANGE_EVENT = "goodtogether-events-change";
 
 const JOINED_EVENTS_STORAGE_KEY = "goodtogether_joined_events_v1";
@@ -45,8 +41,7 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Join our neighborhood volunteers to sort and distribute clean jackets, shawls, and children's winter sweaters to low-income families around Mirpur 10 Circle.",
       eventType: "Donation",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl("image", "mirpur-winter-clothes.jpg", "events"),
       location: "Mirpur 10, Dhaka",
       eventDate: offsetIsoDate(2),
       creatorEmail: "ibrahim@goodtogether.org",
@@ -62,8 +57,11 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "An evening community outreach delivering warm blankets and thermal kits to unhoused residents and elderly neighbors near Mohammadpur Town Hall.",
       eventType: "Donation",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl(
+        "image",
+        "mohammadpur-blanket-drive.jpg",
+        "events",
+      ),
       location: "Mohammadpur, Dhaka",
       eventDate: offsetIsoDate(4),
       creatorEmail: "community@goodtogether.org",
@@ -78,8 +76,11 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Help restore the lakeside walkways and green banks of Dhanmondi Lake. Gloves, biodegradable waste bags, and refreshments are provided for every volunteer.",
       eventType: "Cleanup",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1618477461853-cf6ed80faba5?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl(
+        "image",
+        "dhanmondi-lake-cleanup.jpg",
+        "events",
+      ),
       location: "Dhanmondi, Dhaka",
       eventDate: offsetIsoDate(6),
       creatorEmail: "greendhaka@goodtogether.org",
@@ -94,8 +95,11 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Planting 300 native shade and fruit saplings along community parks and school roads in Uttara Sector 7 with neighborhood youth and families.",
       eventType: "Plantation",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl(
+        "image",
+        "uttara-tree-plantation.jpg",
+        "events",
+      ),
       location: "Uttara, Dhaka",
       eventDate: offsetIsoDate(8),
       creatorEmail: "ibrahim@goodtogether.org",
@@ -111,8 +115,7 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Preparing and serving nutritious hot meal packs for daily-wage workers and families near Sadarghat and Lalbagh with food-safety certified volunteers.",
       eventType: "Food Drive",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1593113646773-028c64a8f1b8?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl("image", "old-dhaka-food-drive.jpg", "events"),
       location: "Lalbagh, Old Dhaka",
       eventDate: offsetIsoDate(11),
       creatorEmail: "care@goodtogether.org",
@@ -128,7 +131,7 @@ function buildSeedEvents(): CommunityEvent[] {
         "Distributing notebooks, pencils, and storybooks while running an interactive reading afternoon for primary school students in Korail & Banani.",
       eventType: "Education",
       thumbnailUrl:
-        "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1610500796385-3ffc1ae2f046?auto=format&fit=crop&w=1200&q=80",
       location: "Banani, Dhaka",
       eventDate: offsetIsoDate(14),
       creatorEmail: "learn@goodtogether.org",
@@ -144,7 +147,7 @@ function buildSeedEvents(): CommunityEvent[] {
         "Volunteer doctors and nursing students offer free blood pressure checks, diabetes screenings, and essential medicine guidance for senior citizens.",
       eventType: "Healthcare",
       thumbnailUrl:
-        "https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1652149590088-da9561a259a0?auto=format&fit=crop&w=1200&q=80",
       location: "Ramna Park Gate, Dhaka",
       eventDate: offsetIsoDate(17),
       creatorEmail: "health@goodtogether.org",
@@ -160,7 +163,7 @@ function buildSeedEvents(): CommunityEvent[] {
         "A coordinated coastal cleanup collecting single-use plastics along Patenga beach, followed by recycling sorting with local student eco-clubs.",
       eventType: "Cleanup",
       thumbnailUrl:
-        "https://images.unsplash.com/photo-1621451537084-482c73073a0f?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1751646312130-d6be98d867bf?auto=format&fit=crop&w=1200&q=80",
       location: "Chattogram",
       eventDate: offsetIsoDate(21),
       creatorEmail: "coast@goodtogether.org",
@@ -191,8 +194,7 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Packing and delivering two-week staple food baskets—rice, lentils, cooking oil, and dates—to single-parent and elderly households in Sylhet.",
       eventType: "Food Drive",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl("image", "sylhet-grocery-drive.jpg", "events"),
       location: "Zindabazar, Sylhet",
       eventDate: offsetIsoDate(31),
       creatorEmail: "care@goodtogether.org",
@@ -239,8 +241,11 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Neighbors, youth clubs, and local park stewards came together to clear 42 bags of plastic waste and restore walking trails along Gulshan Lake.",
       eventType: "Cleanup",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1621451537084-482c73073a0f?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl(
+        "image",
+        "gulshan-lakefront-cleanup.jpg",
+        "gallery",
+      ),
       location: "Gulshan, Dhaka",
       eventDate: pastIsoDate(5),
       creatorEmail: "community@goodtogether.org",
@@ -255,8 +260,7 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Volunteer optometrists and nursing students provided free vision screenings and distributed 180 pairs of reading spectacles to elderly residents.",
       eventType: "Healthcare",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl("image", "barishal-eye-camp.jpg", "gallery"),
       location: "Sadar Road, Barishal",
       eventDate: pastIsoDate(11),
       creatorEmail: "health@goodtogether.org",
@@ -271,8 +275,11 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Planted native mahogany, neem, and fruit saplings along school roads and community playgrounds with neighborhood families and college eco-clubs.",
       eventType: "Plantation",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl(
+        "image",
+        "savar-sapling-plantation.jpg",
+        "gallery",
+      ),
       location: "Savar, Dhaka",
       eventDate: pastIsoDate(19),
       creatorEmail: "greendhaka@goodtogether.org",
@@ -287,8 +294,11 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Collected and cataloged 1,200 Bangla and English storybooks to launch a free weekend reading corner for primary school students in Sonadanga.",
       eventType: "Education",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl(
+        "image",
+        "khulna-storybook-library.jpg",
+        "gallery",
+      ),
       location: "Sonadanga, Khulna",
       eventDate: pastIsoDate(27),
       creatorEmail: "learn@goodtogether.org",
@@ -303,8 +313,7 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Coordinated volunteer dispatch of dry food packs, clean drinking water tablets, and essential household kits to flood-affected families across Feni.",
       eventType: "Donation",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl("image", "feni-flood-relief.jpg", "gallery"),
       location: "Feni & Cumilla Corridor",
       eventDate: pastIsoDate(36),
       creatorEmail: "ibrahim@goodtogether.org",
@@ -320,8 +329,7 @@ function buildSeedEvents(): CommunityEvent[] {
       description:
         "Volunteers cooked, packed, and served 600 warm nutritious dinner boxes for daily-wage workers and hospital attendants near Mirpur 11.",
       eventType: "Food Drive",
-      thumbnailUrl:
-        "https://images.unsplash.com/photo-1593113646773-028c64a8f1b8?auto=format&fit=crop&w=1200&q=80",
+      thumbnailUrl: getFileUrl("image", "mirpur-hot-meals.jpg", "gallery"),
       location: "Mirpur 11, Dhaka",
       eventDate: pastIsoDate(48),
       creatorEmail: "care@goodtogether.org",
@@ -333,81 +341,21 @@ function buildSeedEvents(): CommunityEvent[] {
   ];
 }
 
-const NEW_PAST_SEED_IDS = new Set([
-  "evt-past-barishal-eye-camp",
-  "evt-past-savar-sapling-belt",
-  "evt-past-khulna-book-fair",
-  "evt-past-feni-relief-pack",
-  "evt-past-mirpur-evening-meals",
-]);
-
 const EMPTY_EVENTS: CommunityEvent[] = [];
 let cachedRaw: string | null | undefined = undefined;
 let cachedEvents: CommunityEvent[] = EMPTY_EVENTS;
 
 function initializeStoreIfNeeded(): CommunityEvent[] {
   const seeds = buildSeedEvents();
-  const seedIds = new Set(seeds.map((item) => item.id));
-
-  // If migrating directly from v3, preserve every existing event (including
-  // updated volunteer counts, edits, and custom drives) and append only the
-  // newly introduced past-archive seed entries.
-  try {
-    const v3Raw = window.localStorage.getItem("goodtogether_events_v3");
-    if (v3Raw) {
-      const parsedV3 = JSON.parse(v3Raw) as CommunityEvent[];
-      if (Array.isArray(parsedV3) && parsedV3.length > 0) {
-        const existingIds = new Set(parsedV3.map((item) => item.id));
-        const addedPastSeeds = seeds.filter(
-          (item) => NEW_PAST_SEED_IDS.has(item.id) && !existingIds.has(item.id),
-        );
-        const migrated = [...parsedV3, ...addedPastSeeds];
-        const serialized = JSON.stringify(migrated);
-        try {
-          window.localStorage.setItem(EVENTS_STORAGE_KEY, serialized);
-        } catch {
-          // Ignore quota errors.
-        }
-        cachedRaw = serialized;
-        cachedEvents = migrated;
-        return migrated;
-      }
-    }
-  } catch {
-    // Fall through to legacy migration.
-  }
-
-  // Preserve any user-created custom events from earlier local versions.
-  const migratedCustomEvents: CommunityEvent[] = [];
-  const seenCustomIds = new Set<string>();
-
-  for (const legacyKey of LEGACY_KEYS) {
-    try {
-      const legacyRaw = window.localStorage.getItem(legacyKey);
-      if (!legacyRaw) continue;
-      const parsed = JSON.parse(legacyRaw) as CommunityEvent[];
-      if (!Array.isArray(parsed)) continue;
-      for (const item of parsed) {
-        if (item?.id && !seedIds.has(item.id) && !seenCustomIds.has(item.id)) {
-          seenCustomIds.add(item.id);
-          migratedCustomEvents.push(item);
-        }
-      }
-    } catch {
-      // Ignore malformed legacy entries.
-    }
-  }
-
-  const merged = [...migratedCustomEvents, ...seeds];
-  const serialized = JSON.stringify(merged);
+  const serialized = JSON.stringify(seeds);
   try {
     window.localStorage.setItem(EVENTS_STORAGE_KEY, serialized);
   } catch {
     // Ignore quota errors.
   }
   cachedRaw = serialized;
-  cachedEvents = merged;
-  return merged;
+  cachedEvents = seeds;
+  return seeds;
 }
 
 function readStoredEvents(): CommunityEvent[] {
