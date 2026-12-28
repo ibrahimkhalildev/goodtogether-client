@@ -36,3 +36,23 @@ export interface CreateEventInput {
   creatorName: string;
   creatorPhotoURL: string;
 }
+
+export type JoinParticipationRole = "Volunteer" | "Donor" | "Support";
+
+export interface JoinedEventRecord {
+  id: string;
+  eventId: string;
+  userEmail: string;
+  userName: string;
+  userPhotoURL: string;
+  role: JoinParticipationRole;
+  joinedAt: string;
+}
+
+export interface JoinEventInput {
+  eventId: string;
+  userEmail: string;
+  userName: string;
+  userPhotoURL: string;
+  role?: JoinParticipationRole;
+}

@@ -46,6 +46,7 @@ import {
 import {
   MAIN_NAV_ITEMS,
   USER_DROPDOWN_ITEMS,
+  type NavItem,
   type PrivateNavItem,
 } from "@/config/navigation";
 import { cn } from "@/lib/utils";
@@ -76,16 +77,63 @@ function getInitials(name: string): string {
     .join("");
 }
 
-export function Header() {
+function isNavActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  if (href.startsWith("/#")) return false;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function DesktopNavLink({ item }: { item: NavItem }) {
   const pathname = usePathname();
+  const active = isNavActive(pathname, item.href);
+
+  return (
+    <Link
+      href={item.href}
+      className={cn(
+        "relative rounded-lg px-3.5 py-2 text-[14.5px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "font-semibold text-primary"
+          : "text-foreground/80 hover:bg-accent/60 hover:text-primary",
+      )}
+    >
+      {item.label}
+      {active && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-3.5 -bottom-[19px] h-[2.5px] rounded-full bg-primary"
+        />
+      )}
+    </Link>
+  );
+}
+
+function MobileNavLink({ item }: { item: NavItem }) {
+  const pathname = usePathname();
+  const active = isNavActive(pathname, item.href);
+
+  return (
+    <SheetClose
+      render={
+        <Link
+          href={item.href}
+          className={cn(
+            "flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+            active
+              ? "bg-primary/12 font-semibold text-primary"
+              : "text-foreground/85 hover:bg-accent hover:text-primary",
+          )}
+        />
+      }
+    >
+      {item.label}
+    </SheetClose>
+  );
+}
+
+export function Header() {
   const { user, isAuthenticated, isPending, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = React.useState(false);
-
-  const isNavActive = (href: string) => {
-    if (href === "/") return pathname === "/";
-    if (href.startsWith("/#")) return false;
-    return pathname === href || pathname.startsWith(`${href}/`);
-  };
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-background/95 backdrop-blur-md supports-backdrop-filter:bg-background/85">
@@ -98,29 +146,21 @@ export function Header() {
           aria-label="Main navigation"
           className="hidden items-center gap-1 lg:flex"
         >
-          {MAIN_NAV_ITEMS.map((item) => {
-            const active = isNavActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "relative rounded-lg px-3.5 py-2 text-[14.5px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active
-                    ? "font-semibold text-primary"
-                    : "text-foreground/80 hover:bg-accent/60 hover:text-primary",
-                )}
-              >
-                {item.label}
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-3.5 -bottom-[19px] h-[2.5px] rounded-full bg-primary"
-                  />
-                )}
-              </Link>
-            );
-          })}
+          {MAIN_NAV_ITEMS.map((item) => (
+            <React.Suspense
+              key={item.href}
+              fallback={
+                <Link
+                  href={item.href}
+                  className="relative rounded-lg px-3.5 py-2 text-[14.5px] font-medium text-foreground/80 transition-colors outline-none hover:bg-accent/60 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {item.label}
+                </Link>
+              }
+            >
+              <DesktopNavLink item={item} />
+            </React.Suspense>
+          ))}
         </nav>
 
         {/* Right: Search, Theme Toggle & Conditional Auth Controls */}
@@ -306,27 +346,21 @@ export function Header() {
                     <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                       Explore
                     </p>
-                    {MAIN_NAV_ITEMS.map((item) => {
-                      const active = isNavActive(item.href);
-                      return (
-                        <SheetClose
-                          key={item.href}
-                          render={
-                            <Link
-                              href={item.href}
-                              className={cn(
-                                "flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                                active
-                                  ? "bg-primary/12 font-semibold text-primary"
-                                  : "text-foreground/85 hover:bg-accent hover:text-primary",
-                              )}
-                            />
-                          }
-                        >
-                          {item.label}
-                        </SheetClose>
-                      );
-                    })}
+                    {MAIN_NAV_ITEMS.map((item) => (
+                      <React.Suspense
+                        key={item.href}
+                        fallback={
+                          <Link
+                            href={item.href}
+                            className="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-foreground/85 transition-colors hover:bg-accent hover:text-primary"
+                          >
+                            {item.label}
+                          </Link>
+                        }
+                      >
+                        <MobileNavLink item={item} />
+                      </React.Suspense>
+                    ))}
                   </nav>
 
                   {isAuthenticated && user && (

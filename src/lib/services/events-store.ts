@@ -1,10 +1,18 @@
 import { addDays, isBefore, startOfDay, subDays } from "date-fns";
 import type { EventType } from "@/config/events";
-import type { CommunityEvent, CreateEventInput } from "@/types/event";
+import type {
+  CommunityEvent,
+  CreateEventInput,
+  JoinedEventRecord,
+  JoinEventInput,
+} from "@/types/event";
 
 const LEGACY_KEYS = ["goodtogether_events_v2", "goodtogether_events_v1"] as const;
 const EVENTS_STORAGE_KEY = "goodtogether_events_v3";
 export const EVENTS_CHANGE_EVENT = "goodtogether-events-change";
+
+const JOINED_EVENTS_STORAGE_KEY = "goodtogether_joined_events_v1";
+export const JOINED_EVENTS_CHANGE_EVENT = "goodtogether-joined-events-change";
 
 export interface UpdateEventPatch {
   title: string;
@@ -239,8 +247,9 @@ function buildSeedEvents(): CommunityEvent[] {
   ];
 }
 
+const EMPTY_EVENTS: CommunityEvent[] = [];
 let cachedRaw: string | null | undefined = undefined;
-let cachedEvents: CommunityEvent[] = [];
+let cachedEvents: CommunityEvent[] = EMPTY_EVENTS;
 
 function initializeStoreIfNeeded(): CommunityEvent[] {
   const seeds = buildSeedEvents();
@@ -280,11 +289,11 @@ function initializeStoreIfNeeded(): CommunityEvent[] {
 }
 
 function readStoredEvents(): CommunityEvent[] {
-  if (typeof window === "undefined") return [];
+  if (typeof window === "undefined") return EMPTY_EVENTS;
   try {
     const raw = window.localStorage.getItem(EVENTS_STORAGE_KEY);
     if (!raw) {
-      return initializeStoreIfNeeded();
+      return cachedEvents.length > 0 ? cachedEvents : initializeStoreIfNeeded();
     }
     if (raw === cachedRaw) return cachedEvents;
     cachedRaw = raw;
@@ -292,7 +301,7 @@ function readStoredEvents(): CommunityEvent[] {
     cachedEvents = Array.isArray(parsed) ? parsed : initializeStoreIfNeeded();
     return cachedEvents;
   } catch {
-    return initializeStoreIfNeeded();
+    return cachedEvents.length > 0 ? cachedEvents : initializeStoreIfNeeded();
   }
 }
 
@@ -443,5 +452,203 @@ export function deleteLocalEvent(
   }
 
   writeStoredEvents(current.filter((item) => item.id !== eventId));
+
+  // Remove any local join records referencing the deleted event.
+  const currentJoins = readStoredJoinedEvents();
+  const nextJoins = currentJoins.filter((record) => record.eventId !== eventId);
+  if (nextJoins.length !== currentJoins.length) {
+    writeStoredJoinedEvents(nextJoins);
+  }
+
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Joined Events Store (Local preview persistence until backend API integration)
+// ---------------------------------------------------------------------------
+
+const EMPTY_JOINED_RECORDS: JoinedEventRecord[] = [];
+let cachedJoinedRaw: string | null | undefined = undefined;
+let cachedJoinedRecords: JoinedEventRecord[] = EMPTY_JOINED_RECORDS;
+
+function readStoredJoinedEvents(): JoinedEventRecord[] {
+  if (typeof window === "undefined") return EMPTY_JOINED_RECORDS;
+  try {
+    const raw = window.localStorage.getItem(JOINED_EVENTS_STORAGE_KEY);
+    if (raw === cachedJoinedRaw) return cachedJoinedRecords;
+    cachedJoinedRaw = raw;
+    if (!raw) {
+      cachedJoinedRecords = EMPTY_JOINED_RECORDS;
+      return cachedJoinedRecords;
+    }
+    const parsed = JSON.parse(raw) as JoinedEventRecord[];
+    cachedJoinedRecords = Array.isArray(parsed)
+      ? parsed
+      : EMPTY_JOINED_RECORDS;
+    return cachedJoinedRecords;
+  } catch {
+    cachedJoinedRaw = null;
+    cachedJoinedRecords = EMPTY_JOINED_RECORDS;
+    return cachedJoinedRecords;
+  }
+}
+
+function writeStoredJoinedEvents(records: JoinedEventRecord[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    const serialized = JSON.stringify(records);
+    window.localStorage.setItem(JOINED_EVENTS_STORAGE_KEY, serialized);
+    cachedJoinedRaw = serialized;
+    cachedJoinedRecords = records;
+    window.dispatchEvent(new Event(JOINED_EVENTS_CHANGE_EVENT));
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+}
+
+export function subscribeToJoinedEvents(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handleStorage = (event: StorageEvent) => {
+    if (!event.key || event.key === JOINED_EVENTS_STORAGE_KEY) {
+      callback();
+    }
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(JOINED_EVENTS_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(JOINED_EVENTS_CHANGE_EVENT, callback);
+  };
+}
+
+export function getJoinedEventsSnapshot(): JoinedEventRecord[] {
+  return readStoredJoinedEvents();
+}
+
+export function findEventById(
+  events: readonly CommunityEvent[],
+  eventId: string,
+): CommunityEvent | null {
+  return events.find((item) => item.id === eventId) ?? null;
+}
+
+export function findUserJoinRecord(
+  records: readonly JoinedEventRecord[],
+  eventId: string,
+  userEmail?: string | null,
+): JoinedEventRecord | null {
+  const normalized = userEmail?.trim().toLowerCase();
+  if (!normalized) return null;
+  return (
+    records.find(
+      (record) =>
+        record.eventId === eventId &&
+        record.userEmail.trim().toLowerCase() === normalized,
+    ) ?? null
+  );
+}
+
+export function filterJoinRecordsByEvent(
+  records: readonly JoinedEventRecord[],
+  eventId: string,
+): JoinedEventRecord[] {
+  return records
+    .filter((record) => record.eventId === eventId)
+    .sort(
+      (a, b) =>
+        new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime(),
+    );
+}
+
+export function joinLocalEvent(
+  input: JoinEventInput,
+):
+  | { ok: true; record: JoinedEventRecord; event: CommunityEvent }
+  | { ok: false; error: string } {
+  const normalizedEmail = input.userEmail.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return { ok: false, error: "Please sign in to join this event." };
+  }
+
+  const events = readStoredEvents();
+  const targetIndex = events.findIndex((item) => item.id === input.eventId);
+  if (targetIndex === -1) {
+    return { ok: false, error: "This event could not be found." };
+  }
+
+  const targetEvent = events[targetIndex];
+  const todayStart = startOfDay(new Date());
+  if (isBefore(startOfDay(new Date(targetEvent.eventDate)), todayStart)) {
+    return {
+      ok: false,
+      error: "Registration is closed because this event has already passed.",
+    };
+  }
+
+  const joins = readStoredJoinedEvents();
+  const alreadyJoined = findUserJoinRecord(joins, input.eventId, normalizedEmail);
+  if (alreadyJoined) {
+    return { ok: false, error: "You have already joined this event." };
+  }
+
+  const newRecord: JoinedEventRecord = {
+    id: `join-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    eventId: input.eventId,
+    userEmail: normalizedEmail,
+    userName: input.userName.trim() || "Community Volunteer",
+    userPhotoURL: input.userPhotoURL,
+    role: input.role ?? "Volunteer",
+    joinedAt: new Date().toISOString(),
+  };
+
+  const updatedEvent: CommunityEvent = {
+    ...targetEvent,
+    participantsCount: targetEvent.participantsCount + 1,
+  };
+
+  const nextEvents = [...events];
+  nextEvents[targetIndex] = updatedEvent;
+
+  writeStoredJoinedEvents([newRecord, ...joins]);
+  writeStoredEvents(nextEvents);
+
+  return { ok: true, record: newRecord, event: updatedEvent };
+}
+
+export function leaveLocalEvent(
+  eventId: string,
+  userEmail: string,
+): { ok: true; event: CommunityEvent } | { ok: false; error: string } {
+  const normalizedEmail = userEmail.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return { ok: false, error: "Please sign in to update your participation." };
+  }
+
+  const joins = readStoredJoinedEvents();
+  const existingRecord = findUserJoinRecord(joins, eventId, normalizedEmail);
+  if (!existingRecord) {
+    return { ok: false, error: "You have not joined this event." };
+  }
+
+  const events = readStoredEvents();
+  const targetIndex = events.findIndex((item) => item.id === eventId);
+  if (targetIndex === -1) {
+    return { ok: false, error: "This event could not be found." };
+  }
+
+  const targetEvent = events[targetIndex];
+  const updatedEvent: CommunityEvent = {
+    ...targetEvent,
+    participantsCount: Math.max(0, targetEvent.participantsCount - 1),
+  };
+
+  const nextEvents = [...events];
+  nextEvents[targetIndex] = updatedEvent;
+
+  writeStoredJoinedEvents(
+    joins.filter((record) => record.id !== existingRecord.id),
+  );
+  writeStoredEvents(nextEvents);
+
+  return { ok: true, event: updatedEvent };
 }

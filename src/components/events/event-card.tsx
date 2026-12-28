@@ -7,12 +7,15 @@ import { differenceInCalendarDays, format, startOfDay } from "date-fns";
 import {
   ArrowRight,
   Calendar,
+  CheckCircle2,
   ImageOff,
   MapPin,
   Users,
 } from "lucide-react";
+import { useAuth } from "@/components/providers/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useJoinedEventIds } from "@/hooks/use-event-details";
 import type { CommunityEvent } from "@/types/event";
 
 interface EventCardProps {
@@ -33,6 +36,9 @@ function getCountdownLabel(eventDate: Date): string {
 }
 
 export function EventCard({ event }: EventCardProps) {
+  const { user } = useAuth();
+  const joinedEventIds = useJoinedEventIds(user?.email);
+  const isJoined = joinedEventIds.has(event.id);
   const [imageError, setImageError] = React.useState(false);
   const parsedDate = React.useMemo(
     () => new Date(event.eventDate),
@@ -90,12 +96,19 @@ export function EventCard({ event }: EventCardProps) {
           </span>
         </div>
 
-        {/* Bottom-Left: Countdown Pill */}
-        <div className="absolute bottom-3 left-3 flex items-center gap-2">
+        {/* Bottom-Left: Countdown Pill + Joined Indicator */}
+        <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/92 px-2.5 py-0.5 text-[11px] font-semibold text-brand-deep shadow-xs backdrop-blur-sm dark:bg-card/92 dark:text-emerald-200">
             <span className="size-1.5 rounded-full bg-primary" />
             {countdown}
           </span>
+
+          {isJoined && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground shadow-xs">
+              <CheckCircle2 className="size-3" aria-hidden="true" />
+              Joined
+            </span>
+          )}
         </div>
 
         {/* Bottom-Right: Volunteer Count */}
