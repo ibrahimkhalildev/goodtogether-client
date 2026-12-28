@@ -84,8 +84,10 @@ goodtogether-client/
     │       │   └── page.tsx          # /create-event (Protected)
     │       ├── joined-events/
     │       │   └── page.tsx          # /joined-events (Protected)
-    │       └── manage-events/
-    │           └── page.tsx          # /manage-events (Protected)
+    │       ├── manage-events/
+    │       │   └── page.tsx          # /manage-events (Protected)
+    │       └── profile/
+    │           └── page.tsx          # /profile (Protected)
     ├── components/
     │   ├── auth/                     # Auth layout, forms, showcases, skeletons & route guard
     │   │   ├── auth-page-shell.tsx   # Standalone branded auth wrapper (logo, home link, theme toggle)
@@ -132,6 +134,9 @@ goodtogether-client/
     │   │   ├── social-icons.tsx
     │   │   ├── theme-toggle.tsx      # Light/dark switcher (next-themes)
     │   │   └── top-header.tsx        # Trust metrics & contact phone strip
+    │   ├── profile/                  # Member profile studio & skeleton
+    │   │   ├── profile-skeleton.tsx
+    │   │   └── profile-view.tsx      # Protected profile editor, live identity card, completeness & activity
     │   ├── providers/                # Global client context providers
     │   │   ├── app-providers.tsx     # ThemeProvider -> AuthProvider -> TooltipProvider -> Toaster
     │   │   └── auth-provider.tsx     # Preview auth context (localStorage + useSyncExternalStore)
@@ -178,11 +183,11 @@ goodtogether-client/
 | `/create-event` | `(main)` | Protected | Static (`○`) | 2-column Organizer Studio with 3-step validated `EventForm` + sticky `LiveEventPreview` |
 | `/joined-events` | `(main)` | Protected | Static (`○`) | Volunteer schedule showing all events joined by the signed-in user (date-sorted, searchable, leave confirmation) |
 | `/manage-events` | `(main)` | Protected | Static (`○`) | Organizer dashboard showing only the signed-in user's events with stats, `EditEventDialog`, and `DeleteEventDialog` |
+| `/profile` | `(main)` | Protected | Static (`○`) | Member profile studio with live identity preview card, completeness meter, validated profile editor, and live activity snapshot |
 | `/login` | `(auth)` | Public | Static (`○`) | Standalone split-card login (email/password + Google preview) preserving `callbackUrl` |
 | `/register` | `(auth)` | Public | Static (`○`) | Standalone split-card registration with live avatar preview and live password checklist |
 
 ### Linked / Planned Features Not Yet Implemented
-- `/profile` — View and edit user profile details (linked in `USER_DROPDOWN_ITEMS` and footer).
 - Interactive newsletter subscription submission in `src/components/layout/footer-newsletter.tsx`.
 - Backend integration: replacing `localStorage` preview flows in `auth-provider.tsx`, `login-form.tsx`, `register-form.tsx`, and `events-store.ts` with BetterAuth + Express/MongoDB/JWT APIs.
 

@@ -23,6 +23,11 @@ export const DEMO_COMMUNITY_USER: AuthUser = {
   email: "ibrahim@goodtogether.org",
   photoURL:
     "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=160&q=80",
+  location: "Dhanmondi, Dhaka",
+  phone: "+880 1711-000000",
+  bio: "Community organizer passionate about winter relief drives, urban tree plantations, and neighborhood cleanliness across Dhaka.",
+  preferredCauses: ["Donation", "Plantation", "Cleanup"],
+  joinedSince: "2025-11-12T00:00:00.000Z",
 };
 
 let cachedRaw: string | null | undefined = undefined;

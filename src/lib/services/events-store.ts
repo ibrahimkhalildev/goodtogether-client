@@ -766,3 +766,57 @@ export function leaveLocalEvent(
 
   return { ok: true, event: updatedEvent };
 }
+
+/**
+ * Syncs updated profile name/photo across locally stored created events
+ * and joined participation records for the signed-in user.
+ */
+export function syncUserProfileInEventsStore(
+  userEmail: string,
+  profile: { name: string; photoURL: string },
+): void {
+  const normalized = userEmail.trim().toLowerCase();
+  if (!normalized) return;
+
+  const events = readStoredEvents();
+  let eventsChanged = false;
+  const nextEvents = events.map((item) => {
+    if (item.creatorEmail.trim().toLowerCase() !== normalized) return item;
+    if (
+      item.creatorName === profile.name &&
+      item.creatorPhotoURL === profile.photoURL
+    ) {
+      return item;
+    }
+    eventsChanged = true;
+    return {
+      ...item,
+      creatorName: profile.name,
+      creatorPhotoURL: profile.photoURL,
+    };
+  });
+  if (eventsChanged) {
+    writeStoredEvents(nextEvents);
+  }
+
+  const joins = readStoredJoinedEvents();
+  let joinsChanged = false;
+  const nextJoins = joins.map((record) => {
+    if (record.userEmail.trim().toLowerCase() !== normalized) return record;
+    if (
+      record.userName === profile.name &&
+      record.userPhotoURL === profile.photoURL
+    ) {
+      return record;
+    }
+    joinsChanged = true;
+    return {
+      ...record,
+      userName: profile.name,
+      userPhotoURL: profile.photoURL,
+    };
+  });
+  if (joinsChanged) {
+    writeStoredJoinedEvents(nextJoins);
+  }
+}

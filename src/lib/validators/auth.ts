@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EVENT_TYPES } from "@/config/events";
 
 export const loginSchema = z.object({
   email: z
@@ -44,6 +45,51 @@ export const registerSchema = z.object({
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
+
+export function isValidProfilePhotoUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (/^\/images\/[^\s]+$/i.test(trimmed)) return true;
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    new URL(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const profileUpdateSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Full name is required.")
+    .min(2, "Full name must be at least 2 characters.")
+    .max(60, "Full name must be 60 characters or fewer."),
+  photoURL: z
+    .string()
+    .trim()
+    .refine(
+      (value) => isValidProfilePhotoUrl(value),
+      "Enter a valid http(s) image URL, a /images/... path, or leave blank.",
+    ),
+  location: z
+    .string()
+    .trim()
+    .max(80, "Location must be 80 characters or fewer."),
+  phone: z
+    .string()
+    .trim()
+    .max(24, "Phone number must be 24 characters or fewer.")
+    .refine(
+      (value) => !value || /^[+\d\s()-]{7,24}$/.test(value),
+      "Please enter a valid phone number (digits, +, spaces, or dashes).",
+    ),
+  bio: z.string().trim().max(320, "Bio must be 320 characters or fewer."),
+  preferredCauses: z.array(z.enum(EVENT_TYPES)),
+});
+
+export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 
 export interface PasswordRuleChecks {
   hasMinLength: boolean;
