@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  FileDown,
   FolderKanban,
   ImageIcon,
   Loader2,
@@ -100,8 +101,12 @@ function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
 
 function ProfileWorkspace({ user }: { user: AuthUser }) {
   const { refetchSession, logout } = useAuth();
-  const { events: myEvents } = useMyEvents(user.email);
-  const { joinedEvents } = useJoinedEvents(user.email);
+  const { events: myEvents, isLoading: isMyEventsLoading } = useMyEvents(
+    user.email,
+  );
+  const { joinedEvents, isLoading: isJoinedEventsLoading } = useJoinedEvents(
+    user.email,
+  );
   const slugMap = useEventSlugMap();
 
   const [name, setName] = React.useState(user.name);
@@ -114,6 +119,9 @@ function ProfileWorkspace({ user }: { user: AuthUser }) {
   );
   const [errors, setErrors] = React.useState<ProfileFieldErrors>({});
   const [isSaving, setIsSaving] = React.useState(false);
+  const [isExportingPdf, setIsExportingPdf] = React.useState(false);
+
+  const isActivityLoading = isMyEventsLoading || isJoinedEventsLoading;
 
   const trimmedName = name.trim();
   const trimmedPhoto = photoURL.trim();
@@ -213,6 +221,51 @@ function ProfileWorkspace({ user }: { user: AuthUser }) {
     setBio(user.bio ?? "");
     setPreferredCauses(user.preferredCauses ?? []);
     setErrors({});
+  };
+
+  const handleDownloadPdfReport = async () => {
+    if (isExportingPdf || isActivityLoading) return;
+    setIsExportingPdf(true);
+
+    try {
+      const { downloadActivityReportPdf } = await import(
+        "@/lib/pdf/generate-activity-report"
+      );
+
+      // Include any unsaved live form edits if valid, otherwise fall back to saved user profile.
+      const reportUser: AuthUser = {
+        ...user,
+        name: trimmedName || user.name,
+        photoURL: previewPhotoSrc ?? user.photoURL,
+        location: trimmedLocation || undefined,
+        phone: trimmedPhone || undefined,
+        bio: trimmedBio || undefined,
+        preferredCauses,
+      };
+
+      const filename = await downloadActivityReportPdf({
+        user: reportUser,
+        myEvents,
+        joinedEvents,
+        completenessPercent,
+      });
+
+      toast.add({
+        title: "Activity PDF Report downloaded!",
+        description: `Saved ${filename} with your complete profile and event history.`,
+        type: "success",
+      });
+    } catch (err) {
+      console.error("Failed to generate activity PDF report:", err);
+      toast.add({
+        title: "Could not generate PDF report",
+        description:
+          "Please try again in a moment. Make sure your browser allows file downloads.",
+        type: "error",
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -338,6 +391,31 @@ function ProfileWorkspace({ user }: { user: AuthUser }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
+              <Button
+                type="button"
+                disabled={isExportingPdf || isActivityLoading}
+                onClick={handleDownloadPdfReport}
+                className="h-11 cursor-pointer gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-brand-deep shadow-sm transition-all hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isExportingPdf ? (
+                  <>
+                    <Loader2
+                      className="size-4 animate-spin text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>Generating PDF...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileDown
+                      className="size-4 text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>Activity PDF Report</span>
+                  </>
+                )}
+              </Button>
+
               <Button
                 nativeButton={false}
                 render={<Link href="/create-event" />}
