@@ -22,6 +22,10 @@ import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
 import { authClient } from "@/lib/auth-client";
 import {
+  clearPendingOAuthToast,
+  markPendingOAuthToast,
+} from "@/lib/auth-toast";
+import {
   buildAuthRouteWithCallback,
   getSafeCallbackUrl,
   loginSchema,
@@ -134,6 +138,7 @@ export function LoginForm() {
   const handleGoogleSignIn = async () => {
     if (isBusy) return;
     setIsGoogleLoading(true);
+    markPendingOAuthToast("login");
 
     try {
       const { error } = await authClient.signIn.social({
@@ -142,6 +147,7 @@ export function LoginForm() {
       });
 
       if (error) {
+        clearPendingOAuthToast();
         const isProviderMissing =
           error.status === 404 ||
           /provider not found/i.test(error.message ?? "");
@@ -159,6 +165,7 @@ export function LoginForm() {
         setIsGoogleLoading(false);
       }
     } catch {
+      clearPendingOAuthToast();
       toast.add({
         title: "Google sign-in failed",
         description: "Unable to complete Google sign-in. Please try again.",

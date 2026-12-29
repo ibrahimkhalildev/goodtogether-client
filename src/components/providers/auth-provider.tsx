@@ -4,6 +4,10 @@ import * as React from "react";
 import { toast } from "@/components/ui/toast";
 import { EVENT_TYPES, type EventType } from "@/config/events";
 import { authClient } from "@/lib/auth-client";
+import {
+  clearPendingOAuthToast,
+  consumePendingOAuthToast,
+} from "@/lib/auth-toast";
 import { clearAuthJwtCache, getAuthJwt } from "@/lib/auth-token";
 import type { AuthUser } from "@/types/auth";
 
@@ -71,6 +75,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearAuthJwtCache();
   }, [activeUserId]);
 
+  // Show a one-time welcome toast after returning from Google OAuth redirect.
+  React.useEffect(() => {
+    if (!hydrated || isSessionPending || !user) return;
+    const intent = consumePendingOAuthToast();
+    if (!intent) return;
+
+    toast.add({
+      title: intent === "register" ? "Welcome to GoodTogether!" : "Welcome back!",
+      description: `Signed in with Google as ${user.name || user.email}.`,
+      type: "success",
+    });
+  }, [hydrated, isSessionPending, user]);
+
   const getAccessToken = React.useCallback(
     async (forceRefresh = false): Promise<string | null> => {
       if (!activeUserId) return null;
@@ -89,6 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = React.useCallback(async () => {
     clearAuthJwtCache();
+    clearPendingOAuthToast();
     const { error } = await authClient.signOut();
     if (error) {
       toast.add({

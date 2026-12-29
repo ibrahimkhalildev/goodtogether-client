@@ -497,6 +497,7 @@ function normalizeJoinRole(raw?: string): JoinParticipationRole {
 function normalizeBackendJoinRecord(
   raw: RawBackendJoinRecord,
   fallback?: Partial<JoinEventInput>,
+  options?: { allowEmptyEmail?: boolean },
 ): JoinedEventRecord | null {
   const id = String(raw.id ?? raw._id ?? "").trim();
   const eventId = String(raw.eventId ?? fallback?.eventId ?? "").trim();
@@ -504,7 +505,7 @@ function normalizeBackendJoinRecord(
     .trim()
     .toLowerCase();
 
-  if (!id || !eventId || !userEmail) {
+  if (!id || !eventId || (!options?.allowEmptyEmail && !userEmail)) {
     return null;
   }
 
@@ -514,7 +515,7 @@ function normalizeBackendJoinRecord(
     userEmail,
     userName:
       String(raw.userName ?? fallback?.userName ?? "").trim() ||
-      fallbackOrganizerName(userEmail),
+      (userEmail ? fallbackOrganizerName(userEmail) : "Community Volunteer"),
     userPhotoURL: String(
       raw.userPhotoURL ?? raw.userPhoto ?? fallback?.userPhotoURL ?? "",
     ).trim(),
@@ -814,7 +815,11 @@ export async function fetchRemoteEventParticipants(
 
   const records: JoinedEventRecord[] = [];
   for (const raw of list) {
-    const parsed = normalizeBackendJoinRecord(raw, { eventId });
+    const parsed = normalizeBackendJoinRecord(
+      raw,
+      { eventId },
+      { allowEmptyEmail: true },
+    );
     if (parsed) records.push(parsed);
   }
   return records;

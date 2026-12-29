@@ -25,6 +25,10 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
 import { authClient } from "@/lib/auth-client";
+import {
+  clearPendingOAuthToast,
+  markPendingOAuthToast,
+} from "@/lib/auth-toast";
 import { cn } from "@/lib/utils";
 import {
   buildAuthRouteWithCallback,
@@ -188,6 +192,7 @@ export function RegisterForm() {
   const handleGoogleSignUp = async () => {
     if (isBusy) return;
     setIsGoogleLoading(true);
+    markPendingOAuthToast("register");
 
     try {
       const { error } = await authClient.signIn.social({
@@ -196,6 +201,7 @@ export function RegisterForm() {
       });
 
       if (error) {
+        clearPendingOAuthToast();
         const isProviderMissing =
           error.status === 404 ||
           /provider not found/i.test(error.message ?? "");
@@ -213,6 +219,7 @@ export function RegisterForm() {
         setIsGoogleLoading(false);
       }
     } catch {
+      clearPendingOAuthToast();
       toast.add({
         title: "Google sign-up failed",
         description: "Could not connect with Google right now. Please try again.",

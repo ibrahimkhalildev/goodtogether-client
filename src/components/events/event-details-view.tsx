@@ -752,9 +752,11 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
                 <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
                   {eventParticipants.map((participant) => {
                     const isCurrentUser = Boolean(
-                      user?.email &&
-                        participant.userEmail.toLowerCase() ===
-                          user.email.trim().toLowerCase(),
+                      (joinRecord && participant.id === joinRecord.id) ||
+                        (user?.email &&
+                          participant.userEmail &&
+                          participant.userEmail.toLowerCase() ===
+                            user.email.trim().toLowerCase()),
                     );
                     return (
                       <div

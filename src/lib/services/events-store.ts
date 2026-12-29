@@ -539,9 +539,14 @@ export function recordSyncedJoin(
   // 3. Update event's participants roster cache.
   const existingRoster =
     eventParticipantsCache.get(record.eventId) ?? EMPTY_JOINED_RECORDS;
-  const rosterWithoutDup = existingRoster.filter(
-    (entry) => normalizeEmail(entry.userEmail) !== normalizedEmail,
-  );
+  const rosterWithoutDup = existingRoster.filter((entry) => {
+    if (entry.id === record.id) return false;
+    const entryEmail = normalizeEmail(entry.userEmail);
+    if (normalizedEmail && entryEmail && entryEmail === normalizedEmail) {
+      return false;
+    }
+    return true;
+  });
   eventParticipantsCache.set(
     record.eventId,
     sortParticipantsByJoinedAt([record, ...rosterWithoutDup]),
@@ -579,9 +584,13 @@ export function removeSyncedJoin(
     );
   }
 
-  // 2. Remove from user's joined events cache.
+  // 2. Remove from user's joined events cache (remember record ID for privacy-projected rosters).
+  let removedJoinId: string | null = null;
   if (normalizedEmail) {
     const existingItems = userJoinedCache.get(normalizedEmail) ?? EMPTY_JOINED_ITEMS;
+    removedJoinId =
+      existingItems.find((entry) => entry.event.id === eventId)?.record.id ??
+      null;
     const nextItems = existingItems.filter(
       (entry) => entry.event.id !== eventId,
     );
@@ -594,9 +603,14 @@ export function removeSyncedJoin(
   // 3. Remove from event's participants roster cache.
   const existingRoster = eventParticipantsCache.get(eventId);
   if (existingRoster) {
-    const nextRoster = existingRoster.filter(
-      (entry) => normalizeEmail(entry.userEmail) !== normalizedEmail,
-    );
+    const nextRoster = existingRoster.filter((entry) => {
+      if (removedJoinId && entry.id === removedJoinId) return false;
+      const entryEmail = normalizeEmail(entry.userEmail);
+      if (normalizedEmail && entryEmail && entryEmail === normalizedEmail) {
+        return false;
+      }
+      return true;
+    });
     eventParticipantsCache.set(
       eventId,
       nextRoster.length > 0 ? nextRoster : EMPTY_JOINED_RECORDS,
@@ -640,7 +654,11 @@ export function syncUserProfileInEventsStore(
 
   let joinsChanged = false;
   const userItems = userJoinedCache.get(normalized);
+  const userJoinIds = new Set<string>();
   if (userItems && userItems.length > 0) {
+    for (const entry of userItems) {
+      userJoinIds.add(entry.record.id);
+    }
     const nextItems = userItems.map((entry) => ({
       ...entry,
       record: {
@@ -654,13 +672,18 @@ export function syncUserProfileInEventsStore(
   }
 
   for (const [evId, roster] of eventParticipantsCache.entries()) {
-    if (!roster.some((r) => normalizeEmail(r.userEmail) === normalized)) {
+    const matchesUser = (record: JoinedEventRecord) =>
+      userJoinIds.has(record.id) ||
+      (Boolean(record.userEmail) &&
+        normalizeEmail(record.userEmail) === normalized);
+
+    if (!roster.some(matchesUser)) {
       continue;
     }
     eventParticipantsCache.set(
       evId,
       roster.map((r) =>
-        normalizeEmail(r.userEmail) === normalized
+        matchesUser(r)
           ? { ...r, userName: profile.name, userPhotoURL: profile.photoURL }
           : r,
       ),

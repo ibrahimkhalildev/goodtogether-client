@@ -33,7 +33,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 | **Styling & Components** | Tailwind CSS `4.3.3` (`@tailwindcss/turbopack`), `shadcn/ui` (`base-nova` built on `@base-ui/react`), `lucide-react`, `next-themes`, `tw-animate-css` |
 | **Forms, Dates & Validation** | `zod` v4 (`^4.6.7`), `date-fns` v4 (`^4.4.0`), `react-day-picker` v10 (`^10.0.3`) |
 | **Typography** | `Plus Jakarta Sans` (`--font-heading`), `Geist` (`--font-sans`), `Geist Mono` (`--font-mono`) via `next/font/google` |
-| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `nextCookies()`); **Events & Joins** are 100% MongoDB-backed via `NEXT_PUBLIC_API_URL` (`https://goodtogether-server.vercel.app` — `POST/GET/PATCH/DELETE /events`, `POST/DELETE /events/:id/join`, `GET /events/:id/participants`, `GET /joined-events`) with zero dummy seed data and zero `localStorage` event/join fallbacks |
+| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `jwt()` RS256/JWKS + `nextCookies()`); **Events & Joins** are 100% MongoDB-backed via `NEXT_PUBLIC_API_URL` (`https://goodtogether-server.vercel.app` — public reads + JWT-protected `POST/PATCH/DELETE /events`, `POST/DELETE /events/:id/join`, `GET /joined-events`) with zero dummy seed data and zero `localStorage` event/join fallbacks |
 
 ### Common Commands
 - `npm run dev` — Start local Next.js development server (Turbopack)
@@ -68,20 +68,22 @@ goodtogether-client/
 └── src/
     ├── app/                          # Next.js App Router
     │   ├── globals.css               # Tailwind v4 theme tokens & OKLCH light/dark palettes
-    │   ├── layout.tsx                # RootLayout: Google Fonts, metadata, AppProviders
+    │   ├── layout.tsx                # RootLayout: Google Fonts, metadataBase, AppProviders
+    │   ├── not-found.tsx             # Branded Server Component 404 recovery page
     │   ├── api/auth/[...all]/
-    │   │   └── route.ts              # Better Auth catch-all Route Handler (toNextJsHandler)
+    │   │   └── route.ts              # Better Auth catch-all Route Handler (toNextJsHandler + /token + /jwks)
     │   ├── (auth)/                   # Route group: standalone auth shell (no site header/footer)
     │   │   ├── layout.tsx
     │   │   ├── login/page.tsx        # /login
     │   │   └── register/page.tsx     # /register
     │   └── (main)/                   # Route group: SiteHeader + main + SiteFooter
+    │       ├── error.tsx             # Route error boundary with Next.js 16 retry()
     │       ├── layout.tsx
     │       ├── page.tsx              # / (Home)
     │       ├── upcoming-events/
     │       │   └── page.tsx          # /upcoming-events
     │       ├── events/[id]/
-    │       │   └── page.tsx          # /events/[id] (Partial Prerendered dynamic route)
+    │       │   └── page.tsx          # /events/[slug] (Partial Prerendered SEO dynamic route + generateMetadata)
     │       ├── create-event/
     │       │   └── page.tsx          # /create-event (Protected)
     │       ├── joined-events/
@@ -124,7 +126,7 @@ goodtogether-client/
     │   │   ├── hero-achievements.tsx # 4-card community impact metrics strip
     │   │   ├── hero-search-bar.tsx   # Overlapping quick-finder bar routing to /upcoming-events or /create-event
     │   │   ├── hero-section.tsx      # Full-width hero banner, dual CTAs, floating action card
-    │   │   ├── past-events-gallery.tsx # Expired/completed drives photo mosaic & memory lightbox (#gallery)
+    │   │   ├── past-events-gallery.tsx # Hybrid photo mosaic & lightbox: live expired events + 6 static gallery photos (#gallery)
     │   │   ├── platform-features.tsx # Split-tone asymmetric bento Platform Features section (#features)
     │   │   └── recent-upcoming-events.tsx # Live 6-event 3-column grid backed by GET /events?upcoming=true&limit=6 with cause filters
     │   ├── layout/                   # Global site chrome
@@ -157,12 +159,16 @@ goodtogether-client/
     │   ├── use-recent-upcoming-events.ts # Direct GET /events?upcoming=true&limit=6 MongoDB-limited home hook
     │   └── use-upcoming-events.ts    # Reactive future-dated upcoming events hook
     ├── lib/                          # Utilities, services & schemas
-    │   ├── auth.ts                   # Better Auth server config (MongoDB adapter, Email/Password, Google OAuth, additionalFields, nextCookies)
-    │   ├── auth-client.ts            # Better Auth React client (createAuthClient + inferAdditionalFields)
+    │   ├── auth.ts                   # Better Auth server config (MongoDB adapter, Email/Password, Google OAuth, jwt() RS256, additionalFields, nextCookies)
+    │   ├── auth-client.ts            # Better Auth React client (createAuthClient + jwtClient + inferAdditionalFields)
+    │   ├── auth-toast.ts             # One-time sessionStorage flag for post-Google-OAuth welcome toast
+    │   ├── auth-token.ts             # In-memory RS256 JWT cache & authorizedApiFetch (Bearer + 401 refresh retry)
     │   ├── highlighter.tsx           # Shiki highlighter setup
     │   ├── utils.ts                  # cn() class merging helper
     │   ├── db/
     │   │   └── mongodb.ts            # HMR-safe MongoClient/Db singleton & MONGODB_URI readiness guard
+    │   ├── events/
+    │   │   └── slug.ts               # Title-only SEO slug generator (-2 duplicate suffix) & legacy ObjectId/slug parser
     │   ├── files/                    # Public asset URL builder & upload validation (image/pdf/audio/video)
     │   │   ├── constants.ts
     │   │   ├── index.ts
@@ -203,10 +209,10 @@ goodtogether-client/
 
 ## 4. State, Persistence & Validation Architecture
 
-- **Authentication (Better Auth + MongoDB)**
-  - Server config lives in `src/lib/auth.ts` (mounted at `src/app/api/auth/[...all]/route.ts`) backed by `mongodbAdapter` (`src/lib/db/mongodb.ts`) with `emailAndPassword` (`minPasswordLength: 6`), optional Google OAuth (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`), custom profile `additionalFields` (`location`, `phone`, `bio`, `preferredCauses`), and `nextCookies()`.
-  - Client session state lives in `src/lib/auth-client.ts` + `src/components/providers/auth-provider.tsx` (`authClient.useSession()`).
-  - Required env vars are documented in `.env.example` (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `MONGODB_URI`, optional `MONGODB_DB_NAME`, `MONGODB_TRANSACTIONS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
+- **Authentication (Better Auth + MongoDB + RS256 JWT)**
+  - Server config lives in `src/lib/auth.ts` (mounted at `src/app/api/auth/[...all]/route.ts`) backed by `mongodbAdapter` (`src/lib/db/mongodb.ts`) with `emailAndPassword` (`minPasswordLength: 6`), optional Google OAuth (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`), custom profile `additionalFields` (`location`, `phone`, `bio`, `preferredCauses`), `jwt()` (`RS256`, `15m`, exposing `/api/auth/token` and `/api/auth/jwks`), and `nextCookies()`.
+  - Client session state lives in `src/lib/auth-client.ts` + `src/components/providers/auth-provider.tsx` (`authClient.useSession()` + post-OAuth welcome toast via `src/lib/auth-toast.ts`).
+  - `src/lib/auth-token.ts` caches short-lived `RS256` JWTs strictly in memory and attaches `Authorization: Bearer <jwt>` via `authorizedApiFetch` on all protected Express calls (`POST/PATCH/DELETE /events`, `POST/DELETE /events/:id/join`, `GET /joined-events`) with automatic pre-expiry and 401 refresh-retry.
   - `ProtectedRoute` waits for client hydration and session resolution (`isPending === false`) before redirecting unauthenticated users to `/login?callbackUrl=<pathname>`.
 - **Events API & Store (`src/lib/services/events-api.ts` + `events-store.ts`)**
   - `CreateEventView` publishes directly to `POST ${NEXT_PUBLIC_API_URL}/events` (default `https://goodtogether-server.vercel.app/events`), displays inline server field validation errors on `400`, and upserts the created MongoDB event into the store.
