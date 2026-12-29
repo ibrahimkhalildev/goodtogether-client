@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useEventHref } from "@/hooks/use-event-details";
 import { cn } from "@/lib/utils";
 import type { CommunityEvent } from "@/types/event";
 
@@ -30,6 +31,7 @@ export function ManageEventCard({
   onEdit,
   onDelete,
 }: ManageEventCardProps) {
+  const eventHref = useEventHref(event);
   const [brokenImageUrl, setBrokenImageUrl] = React.useState<string | null>(
     null,
   );
@@ -141,7 +143,7 @@ export function ManageEventCard({
         <div className="mt-auto grid grid-cols-[1fr_auto_auto] items-center gap-2 pt-4">
           <Button
             nativeButton={false}
-            render={<Link href={`/events/${event.id}`} />}
+            render={<Link href={eventHref} />}
             className="h-9.5 gap-1.5 rounded-xl border border-white/10 bg-brand-deep px-3.5 text-xs font-semibold text-brand-deep-foreground shadow-xs transition-all hover:bg-brand-deep/90 dark:border-emerald-300/20"
           >
             <Eye className="size-3.5" aria-hidden="true" />

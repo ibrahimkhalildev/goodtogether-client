@@ -46,7 +46,8 @@ import {
   EVENT_TYPE_HIGHLIGHTS,
   JOIN_PARTICIPATION_ROLES,
 } from "@/config/events";
-import { useEventDetails } from "@/hooks/use-event-details";
+import { useEventDetails, useEventSlugMap } from "@/hooks/use-event-details";
+import { getEventHref } from "@/lib/events/slug";
 import {
   joinRemoteEvent,
   leaveRemoteEvent,
@@ -119,12 +120,24 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
     null,
   );
 
+  const slugMap = useEventSlugMap();
+  const canonicalHref = event ? getEventHref(event, slugMap) : "";
+
   React.useLayoutEffect(() => {
     return () => {
       setIsEditOpen(false);
       setIsDeleteOpen(false);
     };
   }, []);
+
+  React.useEffect(() => {
+    if (!event || !canonicalHref || typeof window === "undefined") return;
+    if (window.location.pathname !== canonicalHref) {
+      const nextUrl = `${canonicalHref}${window.location.search}${window.location.hash}`;
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
+    document.title = `${event.title} — GoodTogether`;
+  }, [event, canonicalHref]);
 
   React.useEffect(() => {
     if (!copiedLink) return;
@@ -224,8 +237,8 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
   const handleShareEvent = async () => {
     const shareUrl =
       typeof window !== "undefined"
-        ? window.location.href
-        : `/events/${event.id}`;
+        ? `${window.location.origin}${canonicalHref}`
+        : canonicalHref;
 
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -255,7 +268,7 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
         type: "info",
       });
       router.push(
-        `/login?callbackUrl=${encodeURIComponent(`/events/${event.id}`)}`,
+        `/login?callbackUrl=${encodeURIComponent(canonicalHref)}`,
       );
       return;
     }

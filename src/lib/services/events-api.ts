@@ -1,4 +1,5 @@
 import { EVENT_TYPES, type EventType } from "@/config/events";
+import { authorizedApiFetch } from "@/lib/auth-token";
 import type {
   CommunityEvent,
   CreateEventInput,
@@ -150,24 +151,35 @@ export async function createRemoteEvent(
   const endpoint = `${getEventsApiBaseUrl()}/events`;
 
   try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await authorizedApiFetch(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: input.title,
+          description: input.description,
+          eventType: input.eventType,
+          thumbnailUrl: input.thumbnailUrl,
+          location: input.location,
+          eventDate: input.eventDate,
+          creatorEmail: input.creatorEmail,
+          creatorName: input.creatorName,
+          creatorPhoto: input.creatorPhotoURL,
+          creatorPhotoURL: input.creatorPhotoURL,
+        }),
       },
-      body: JSON.stringify({
-        title: input.title,
-        description: input.description,
-        eventType: input.eventType,
-        thumbnailUrl: input.thumbnailUrl,
-        location: input.location,
-        eventDate: input.eventDate,
-        creatorEmail: input.creatorEmail,
-        creatorName: input.creatorName,
-        creatorPhoto: input.creatorPhotoURL,
-        creatorPhotoURL: input.creatorPhotoURL,
-      }),
-    });
+      { expectedEmail: input.creatorEmail },
+    );
+
+    if (!response) {
+      return {
+        ok: false,
+        message: "Your session has expired. Please sign in again to create an event.",
+      };
+    }
 
     const payload = (await response.json().catch(() => null)) as {
       success?: boolean;
@@ -239,13 +251,25 @@ export async function updateRemoteEvent(
   }
 
   try {
-    const response = await fetch(endpoint, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await authorizedApiFetch(
+      endpoint,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
       },
-      body: JSON.stringify(body),
-    });
+      { expectedEmail: normalizedRequester },
+    );
+
+    if (!response) {
+      return {
+        ok: false,
+        status: 401,
+        message: "Your session has expired. Please sign in again to update this event.",
+      };
+    }
 
     const payload = (await response.json().catch(() => null)) as {
       success?: boolean;
@@ -310,15 +334,27 @@ export async function deleteRemoteEvent(
   const endpoint = `${getEventsApiBaseUrl()}/events/${encodeURIComponent(eventId)}${query}`;
 
   try {
-    const response = await fetch(endpoint, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await authorizedApiFetch(
+      endpoint,
+      {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: normalizedRequester
+          ? JSON.stringify({ creatorEmail: normalizedRequester })
+          : undefined,
       },
-      body: normalizedRequester
-        ? JSON.stringify({ creatorEmail: normalizedRequester })
-        : undefined,
-    });
+      { expectedEmail: normalizedRequester },
+    );
+
+    if (!response) {
+      return {
+        ok: false,
+        status: 401,
+        message: "Your session has expired. Please sign in again to delete this event.",
+      };
+    }
 
     const payload = (await response.json().catch(() => null)) as {
       success?: boolean;
@@ -537,18 +573,30 @@ export async function joinRemoteEvent(
   const normalizedEmail = input.userEmail.trim().toLowerCase();
 
   try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await authorizedApiFetch(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          userEmail: normalizedEmail,
+          userName: input.userName.trim() || "Community Volunteer",
+          userPhotoURL: input.userPhotoURL,
+          role: input.role ?? "Volunteer",
+        }),
       },
-      body: JSON.stringify({
-        userEmail: normalizedEmail,
-        userName: input.userName.trim() || "Community Volunteer",
-        userPhotoURL: input.userPhotoURL,
-        role: input.role ?? "Volunteer",
-      }),
-    });
+      { expectedEmail: normalizedEmail },
+    );
+
+    if (!response) {
+      return {
+        ok: false,
+        status: 401,
+        message: "Your session has expired. Please sign in again to join this event.",
+      };
+    }
 
     const payload = (await response.json().catch(() => null)) as {
       success?: boolean;
@@ -634,15 +682,28 @@ export async function leaveRemoteEvent(
   const endpoint = `${getEventsApiBaseUrl()}/events/${encodeURIComponent(eventId)}/join${query}`;
 
   try {
-    const response = await fetch(endpoint, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await authorizedApiFetch(
+      endpoint,
+      {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: normalizedEmail
+          ? JSON.stringify({ userEmail: normalizedEmail })
+          : undefined,
       },
-      body: normalizedEmail
-        ? JSON.stringify({ userEmail: normalizedEmail })
-        : undefined,
-    });
+      { expectedEmail: normalizedEmail },
+    );
+
+    if (!response) {
+      return {
+        ok: false,
+        status: 401,
+        message:
+          "Your session has expired. Please sign in again to update your participation.",
+      };
+    }
 
     const payload = (await response.json().catch(() => null)) as {
       success?: boolean;
@@ -690,7 +751,14 @@ export async function fetchRemoteJoinedEvents(
   if (!normalizedEmail) return [];
 
   const endpoint = `${getEventsApiBaseUrl()}/joined-events?userEmail=${encodeURIComponent(normalizedEmail)}`;
-  const response = await fetch(endpoint, { cache: "no-store", signal });
+  const response = await authorizedApiFetch(
+    endpoint,
+    { cache: "no-store", signal },
+    { expectedEmail: normalizedEmail },
+  );
+  if (!response) {
+    throw new Error("Authentication required to fetch joined events.");
+  }
   if (!response.ok) {
     throw new Error(`Failed to fetch joined events (HTTP ${response.status})`);
   }

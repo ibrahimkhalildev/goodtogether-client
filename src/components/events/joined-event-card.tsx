@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useEventHref } from "@/hooks/use-event-details";
 import { cn } from "@/lib/utils";
 import type { JoinedEventItem } from "@/types/event";
 
@@ -44,6 +45,7 @@ function getCountdownLabel(eventDate: Date): string {
 
 export function JoinedEventCard({ item, onLeave }: JoinedEventCardProps) {
   const { event, record } = item;
+  const eventHref = useEventHref(event);
   const [brokenImageUrl, setBrokenImageUrl] = React.useState<string | null>(
     null,
   );
@@ -143,7 +145,7 @@ export function JoinedEventCard({ item, onLeave }: JoinedEventCardProps) {
       <div className="flex flex-1 flex-col p-5">
         <h2 className="line-clamp-2 font-heading text-[18px] leading-[1.3] font-bold tracking-tight text-brand-deep transition-colors group-hover:text-primary dark:text-emerald-50 dark:group-hover:text-emerald-300">
           <Link
-            href={`/events/${event.id}`}
+            href={eventHref}
             className="outline-none focus-visible:underline"
           >
             {event.title}
@@ -194,7 +196,7 @@ export function JoinedEventCard({ item, onLeave }: JoinedEventCardProps) {
         <div className="mt-auto flex items-center gap-2 pt-4">
           <Button
             nativeButton={false}
-            render={<Link href={`/events/${event.id}`} />}
+            render={<Link href={eventHref} />}
             className="h-9.5 flex-1 gap-1.5 rounded-xl border border-white/10 bg-brand-deep px-4 text-xs font-semibold text-brand-deep-foreground shadow-xs transition-all hover:bg-brand-deep/90 dark:border-emerald-300/20"
           >
             <span>View Event</span>

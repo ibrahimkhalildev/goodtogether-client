@@ -43,6 +43,8 @@ import {
   EVENT_TYPES,
   type EventType,
 } from "@/config/events";
+import { useEventSlugMap } from "@/hooks/use-event-details";
+import { getEventHref } from "@/lib/events/slug";
 import { useJoinedEvents } from "@/hooks/use-joined-events";
 import { useMyEvents } from "@/hooks/use-my-events";
 import { authClient } from "@/lib/auth-client";
@@ -100,6 +102,7 @@ function ProfileWorkspace({ user }: { user: AuthUser }) {
   const { refetchSession, logout } = useAuth();
   const { events: myEvents } = useMyEvents(user.email);
   const { joinedEvents } = useJoinedEvents(user.email);
+  const slugMap = useEventSlugMap();
 
   const [name, setName] = React.useState(user.name);
   const [photoURL, setPhotoURL] = React.useState(user.photoURL);
@@ -1015,7 +1018,7 @@ function ProfileWorkspace({ user }: { user: AuthUser }) {
                       {impactStats.upcomingJoinedTop.map(({ event, record }) => (
                         <li key={record.id}>
                           <Link
-                            href={`/events/${event.id}`}
+                            href={getEventHref(event, slugMap)}
                             className="group block rounded-xl border border-border/70 bg-card p-3 transition-colors hover:border-primary/40 hover:bg-accent/35"
                           >
                             <p className="line-clamp-1 font-heading text-xs font-bold text-brand-deep group-hover:text-primary dark:text-emerald-50">
@@ -1078,7 +1081,7 @@ function ProfileWorkspace({ user }: { user: AuthUser }) {
                       {impactStats.myEventsTop.map((event) => (
                         <li key={event.id}>
                           <Link
-                            href={`/events/${event.id}`}
+                            href={getEventHref(event, slugMap)}
                             className="group block rounded-xl border border-border/70 bg-card p-3 transition-colors hover:border-primary/40 hover:bg-accent/35"
                           >
                             <p className="line-clamp-1 font-heading text-xs font-bold text-brand-deep group-hover:text-primary dark:text-emerald-50">

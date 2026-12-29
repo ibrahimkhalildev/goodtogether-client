@@ -2,13 +2,19 @@
 
 import * as React from "react";
 import {
+  getEventHref,
+  parseEventRouteParam,
+  type EventUrlTarget,
+} from "@/lib/events/slug";
+import {
   ensureBackendEventsSynced,
   ensureEventParticipantsSynced,
   ensureUserJoinedEventsSynced,
   filterUpcomingEvents,
-  findEventById,
+  findEventByParam,
   getAllEventsSnapshot,
   getEventParticipantsSnapshot,
+  getEventSlugMapSnapshot,
   getEventsStatusSnapshot,
   getUserJoinedItemsSnapshot,
   subscribeToEvents,
@@ -27,9 +33,33 @@ const EMPTY_EVENTS: CommunityEvent[] = [];
 const EMPTY_JOINS: JoinedEventRecord[] = [];
 const EMPTY_JOINED_ITEMS: JoinedEventItem[] = [];
 const EMPTY_ID_SET = new Set<string>();
+const EMPTY_SLUG_MAP: ReadonlyMap<string, string> = new Map();
 const INITIAL_STATUS: EventsStoreStatus = "idle";
 
-export function useEventDetails(eventId: string, userEmail?: string | null) {
+export function useEventSlugMap(): ReadonlyMap<string, string> {
+  const slugMap = React.useSyncExternalStore(
+    subscribeToEvents,
+    getEventSlugMapSnapshot,
+    () => EMPTY_SLUG_MAP,
+  );
+
+  React.useEffect(() => {
+    void ensureBackendEventsSynced();
+  }, []);
+
+  return slugMap;
+}
+
+export function useEventHref(event: EventUrlTarget | null | undefined): string {
+  const slugMap = useEventSlugMap();
+  if (!event) return "/upcoming-events";
+  return getEventHref(event, slugMap);
+}
+
+export function useEventDetails(
+  eventParam: string,
+  userEmail?: string | null,
+) {
   const hydrated = React.useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -45,9 +75,26 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     getEventsStatusSnapshot,
     () => INITIAL_STATUS,
   );
+
+  const parsedParam = React.useMemo(
+    () => parseEventRouteParam(eventParam),
+    [eventParam],
+  );
+
+  const event = React.useMemo(
+    () => (hydrated ? findEventByParam(allEvents, parsedParam.raw) : null),
+    [hydrated, allEvents, parsedParam.raw],
+  );
+
+  // Always resolve the canonical MongoDB event ID before hitting participant/join caches or APIs.
+  const resolvedEventId = event?.id ?? parsedParam.legacyEventId ?? "";
+
   const eventParticipants = React.useSyncExternalStore(
     subscribeToJoinedEvents,
-    () => getEventParticipantsSnapshot(eventId),
+    () =>
+      resolvedEventId
+        ? getEventParticipantsSnapshot(resolvedEventId)
+        : EMPTY_JOINS,
     () => EMPTY_JOINS,
   );
   const userJoinedItems = React.useSyncExternalStore(
@@ -56,22 +103,22 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     () => EMPTY_JOINED_ITEMS,
   );
 
-  const event = React.useMemo(
-    () => (hydrated ? findEventById(allEvents, eventId) : null),
-    [hydrated, allEvents, eventId],
-  );
-
   const [lookedUpId, setLookedUpId] = React.useState<string | null>(null);
-  const needsRemoteLookup = hydrated && !event && lookedUpId !== eventId;
+  const lookupTargetId = parsedParam.legacyEventId ?? "";
+  const needsRemoteLookup =
+    hydrated &&
+    !event &&
+    Boolean(lookupTargetId) &&
+    lookedUpId !== lookupTargetId;
 
   React.useEffect(() => {
     void ensureBackendEventsSynced();
   }, []);
 
   React.useEffect(() => {
-    if (!hydrated || !eventId) return;
-    void ensureEventParticipantsSynced(eventId);
-  }, [hydrated, eventId]);
+    if (!hydrated || !resolvedEventId) return;
+    void ensureEventParticipantsSynced(resolvedEventId);
+  }, [hydrated, resolvedEventId]);
 
   React.useEffect(() => {
     if (!hydrated || !userEmail) return;
@@ -79,21 +126,21 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
   }, [hydrated, userEmail]);
 
   React.useEffect(() => {
-    if (!needsRemoteLookup) return;
+    if (!needsRemoteLookup || !lookupTargetId) return;
     let cancelled = false;
-    void syncSingleRemoteEvent(eventId).finally(() => {
+    void syncSingleRemoteEvent(lookupTargetId).finally(() => {
       if (!cancelled) {
-        setLookedUpId(eventId);
+        setLookedUpId(lookupTargetId);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [needsRemoteLookup, eventId]);
+  }, [needsRemoteLookup, lookupTargetId]);
 
   const joinRecord = React.useMemo(() => {
     const normalized = userEmail?.trim().toLowerCase();
-    if (!hydrated || !normalized) return null;
+    if (!hydrated || !normalized || !resolvedEventId) return null;
 
     const fromRoster = eventParticipants.find(
       (record) => record.userEmail.trim().toLowerCase() === normalized,
@@ -101,10 +148,10 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     if (fromRoster) return fromRoster;
 
     const fromUserJoined = userJoinedItems.find(
-      (item) => item.event.id === eventId,
+      (item) => item.event.id === resolvedEventId,
     );
     return fromUserJoined?.record ?? null;
-  }, [hydrated, userEmail, eventParticipants, userJoinedItems, eventId]);
+  }, [hydrated, userEmail, eventParticipants, userJoinedItems, resolvedEventId]);
 
   const relatedEvents = React.useMemo(() => {
     if (!hydrated || !event) return EMPTY_EVENTS;

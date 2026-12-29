@@ -19,7 +19,20 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   weight: ["500", "600", "700", "800"],
 });
 
+function resolveMetadataBase(): URL {
+  const raw =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    process.env.BETTER_AUTH_URL?.trim() ||
+    "https://goodtogether-uppercodes.vercel.app";
+  try {
+    return new URL(raw);
+  } catch {
+    return new URL("https://goodtogether-uppercodes.vercel.app");
+  }
+}
+
 export const metadata: Metadata = {
+  metadataBase: resolveMetadataBase(),
   title: "GoodTogether — Together We Care, Together We Change",
   description:
     "A community-driven social development events platform where citizens organize, join, and track local service initiatives.",

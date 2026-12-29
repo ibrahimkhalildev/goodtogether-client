@@ -30,7 +30,9 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EVENT_TYPES, type EventType } from "@/config/events";
+import { useEventSlugMap } from "@/hooks/use-event-details";
 import { usePastEvents } from "@/hooks/use-past-events";
+import { getEventHref } from "@/lib/events/slug";
 import { cn } from "@/lib/utils";
 import type { CommunityEvent } from "@/types/event";
 
@@ -246,6 +248,7 @@ function PastEventsGallerySkeleton() {
 
 export function PastEventsGallery() {
   const { events: allPastEvents, isLoading } = usePastEvents();
+  const slugMap = useEventSlugMap();
   const [selectedType, setSelectedType] = React.useState<"all" | EventType>(
     "all",
   );
@@ -668,7 +671,7 @@ export function PastEventsGallery() {
 
                   <Button
                     nativeButton={false}
-                    render={<Link href={`/events/${activeEvent.id}`} />}
+                    render={<Link href={getEventHref(activeEvent, slugMap)} />}
                     className="h-10 gap-2 rounded-xl border border-white/10 bg-brand-deep px-5 text-xs font-semibold text-brand-deep-foreground shadow-xs hover:bg-brand-deep/90 dark:border-emerald-300/20"
                   >
                     <span>View Event Archive</span>

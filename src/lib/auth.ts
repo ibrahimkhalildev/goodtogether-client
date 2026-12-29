@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { nextCookies } from "better-auth/next-js";
+import { jwt } from "better-auth/plugins";
 import {
   getMongoClient,
   getMongoDb,
@@ -57,12 +58,21 @@ function resolveTrustedOrigins(baseURL: string): string[] {
   return Array.from(origins);
 }
 
+function resolveApiAudience(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  return (configured || "https://goodtogether-server.vercel.app").replace(
+    /\/+$/,
+    "",
+  );
+}
+
 function createAuthInstance() {
   const client = getMongoClient();
   const db = getMongoDb();
   const google = getGoogleCredentials();
   const useTransactions = process.env.MONGODB_TRANSACTIONS === "true";
   const baseURL = resolveBaseUrl();
+  const jwtAudience = Array.from(new Set([baseURL, resolveApiAudience()]));
 
   return betterAuth({
     appName: "GoodTogether",
@@ -112,8 +122,30 @@ function createAuthInstance() {
         },
       },
     },
-    // Must remain the last plugin so Better Auth sets Next.js response cookies properly.
-    plugins: [nextCookies()],
+    plugins: [
+      jwt({
+        jwks: {
+          // RS256 works cleanly with both jose and jsonwebtoken/jwks-rsa on Express.
+          keyPairConfig: {
+            alg: "RS256",
+          },
+        },
+        jwt: {
+          issuer: baseURL,
+          audience: jwtAudience,
+          expirationTime: "15m",
+          definePayload: ({ user, session }) => ({
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            image: user.image ?? null,
+            sessionId: session.id,
+          }),
+        },
+      }),
+      // Must remain the last plugin so Better Auth sets Next.js response cookies properly.
+      nextCookies(),
+    ],
   });
 }
 

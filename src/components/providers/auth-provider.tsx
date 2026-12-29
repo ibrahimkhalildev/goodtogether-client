@@ -4,12 +4,14 @@ import * as React from "react";
 import { toast } from "@/components/ui/toast";
 import { EVENT_TYPES, type EventType } from "@/config/events";
 import { authClient } from "@/lib/auth-client";
+import { clearAuthJwtCache, getAuthJwt } from "@/lib/auth-token";
 import type { AuthUser } from "@/types/auth";
 
 interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isPending: boolean;
+  getAccessToken: (forceRefresh?: boolean) => Promise<string | null>;
   refetchSession: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -61,11 +63,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrated, session]);
 
+  const activeUserId = user?.id ?? null;
+  const activeUserEmail = user?.email ?? null;
+
+  // Ensure any cached JWT is cleared whenever the signed-in account changes or signs out.
+  React.useEffect(() => {
+    clearAuthJwtCache();
+  }, [activeUserId]);
+
+  const getAccessToken = React.useCallback(
+    async (forceRefresh = false): Promise<string | null> => {
+      if (!activeUserId) return null;
+      return getAuthJwt({
+        forceRefresh,
+        expectedEmail: activeUserEmail,
+      });
+    },
+    [activeUserId, activeUserEmail],
+  );
+
   const refetchSession = React.useCallback(async () => {
+    clearAuthJwtCache();
     await refetch();
   }, [refetch]);
 
   const logout = React.useCallback(async () => {
+    clearAuthJwtCache();
     const { error } = await authClient.signOut();
     if (error) {
       toast.add({
@@ -89,10 +112,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       isAuthenticated: Boolean(user),
       isPending: !hydrated || isSessionPending,
+      getAccessToken,
       refetchSession,
       logout,
     }),
-    [user, hydrated, isSessionPending, refetchSession, logout],
+    [user, hydrated, isSessionPending, getAccessToken, refetchSession, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

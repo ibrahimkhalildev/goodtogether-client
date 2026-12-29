@@ -1,5 +1,9 @@
 import { isBefore, startOfDay } from "date-fns";
 import {
+  buildEventSlugMaps,
+  parseEventRouteParam,
+} from "@/lib/events/slug";
+import {
   fetchRemoteEventById,
   fetchRemoteEventParticipants,
   fetchRemoteEvents,
@@ -30,8 +34,11 @@ export type EventsStoreStatus = "idle" | "loading" | "ready" | "error";
 const EMPTY_EVENTS: CommunityEvent[] = [];
 const EMPTY_JOINED_RECORDS: JoinedEventRecord[] = [];
 const EMPTY_JOINED_ITEMS: JoinedEventItem[] = [];
+const EMPTY_SLUG_MAP: ReadonlyMap<string, string> = new Map();
 
 let cachedEvents: CommunityEvent[] = EMPTY_EVENTS;
+let cachedEventSlugMap: ReadonlyMap<string, string> = EMPTY_SLUG_MAP;
+let cachedSlugToEventIdMap: ReadonlyMap<string, string> = EMPTY_SLUG_MAP;
 let storeStatus: EventsStoreStatus = "idle";
 let backendSyncPromise: Promise<void> | null = null;
 let hasCleanedLegacyStorage = false;
@@ -82,6 +89,14 @@ function setEventsState(
   nextStatus?: EventsStoreStatus,
 ): void {
   cachedEvents = nextEvents.length > 0 ? nextEvents : EMPTY_EVENTS;
+  if (cachedEvents.length > 0) {
+    const { idToSlug, slugToId } = buildEventSlugMaps(cachedEvents);
+    cachedEventSlugMap = idToSlug;
+    cachedSlugToEventIdMap = slugToId;
+  } else {
+    cachedEventSlugMap = EMPTY_SLUG_MAP;
+    cachedSlugToEventIdMap = EMPTY_SLUG_MAP;
+  }
   if (nextStatus) {
     storeStatus = nextStatus;
   }
@@ -130,6 +145,10 @@ export function subscribeToEventMutations(callback: () => void): () => void {
 
 export function getAllEventsSnapshot(): CommunityEvent[] {
   return cachedEvents;
+}
+
+export function getEventSlugMapSnapshot(): ReadonlyMap<string, string> {
+  return cachedEventSlugMap;
 }
 
 export function getEventsStatusSnapshot(): EventsStoreStatus {
@@ -310,6 +329,36 @@ export function findEventById(
   eventId: string,
 ): CommunityEvent | null {
   return events.find((item) => item.id === eventId) ?? null;
+}
+
+export function findEventByParam(
+  events: readonly CommunityEvent[],
+  rawParam: string,
+): CommunityEvent | null {
+  const parsed = parseEventRouteParam(rawParam);
+  if (!parsed.raw) return null;
+
+  if (parsed.legacyEventId) {
+    const byLegacyId = events.find((item) => item.id === parsed.legacyEventId);
+    if (byLegacyId) return byLegacyId;
+  }
+
+  const byExactId = events.find((item) => item.id === parsed.raw);
+  if (byExactId) return byExactId;
+
+  if (!parsed.normalizedSlug) return null;
+
+  const slugToId =
+    events === cachedEvents
+      ? cachedSlugToEventIdMap
+      : buildEventSlugMaps(events).slugToId;
+
+  const matchedId = slugToId.get(parsed.normalizedSlug);
+  if (matchedId) {
+    return events.find((item) => item.id === matchedId) ?? null;
+  }
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
