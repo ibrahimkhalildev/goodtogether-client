@@ -33,10 +33,126 @@ import { EVENT_TYPES, type EventType } from "@/config/events";
 import { useEventSlugMap } from "@/hooks/use-event-details";
 import { usePastEvents } from "@/hooks/use-past-events";
 import { getEventHref } from "@/lib/events/slug";
+import { getFileUrl } from "@/lib/files";
 import { cn } from "@/lib/utils";
 import type { CommunityEvent } from "@/types/event";
 
 const INITIAL_GALLERY_COUNT = 6;
+
+interface GalleryMemoryItem extends CommunityEvent {
+  isStaticShowcase?: boolean;
+}
+
+const STATIC_GALLERY_MEMORIES: readonly GalleryMemoryItem[] = [
+  {
+    id: "static-gallery-feni-flood-relief",
+    title: "Feni Flood Relief & Emergency Ration Distribution",
+    description:
+      "Local volunteers loaded pickup vans with dry rations, clean drinking water, and household essentials to reach flood-affected families across Feni Sadar.",
+    eventType: "Donation",
+    thumbnailUrl: getFileUrl("image", "feni-flood-relief.jpg", "gallery"),
+    location: "Feni Sadar, Bangladesh",
+    eventDate: "2026-11-24T10:00:00.000Z",
+    creatorEmail: "relief@goodtogether.org",
+    creatorName: "GoodTogether Relief Desk",
+    creatorPhotoURL: "",
+    createdAt: "2026-11-10T08:00:00.000Z",
+    participantsCount: 86,
+    isStaticShowcase: true,
+  },
+  {
+    id: "static-gallery-gulshan-cleanup",
+    title: "Gulshan Lakefront Morning Cleanup Drive",
+    description:
+      "Neighbors gathered along the lakeside brick walkway with reusable jute sacks and litter pickers to clear plastic waste and fallen debris.",
+    eventType: "Cleanup",
+    thumbnailUrl: getFileUrl(
+      "image",
+      "gulshan-lakefront-cleanup.jpg",
+      "gallery",
+    ),
+    location: "Gulshan Lake Park, Dhaka",
+    eventDate: "2026-11-16T08:00:00.000Z",
+    creatorEmail: "greendhaka@goodtogether.org",
+    creatorName: "Green Dhaka Collective",
+    creatorPhotoURL: "",
+    createdAt: "2026-11-02T08:00:00.000Z",
+    participantsCount: 62,
+    isStaticShowcase: true,
+  },
+  {
+    id: "static-gallery-savar-plantation",
+    title: "Savar Family Sapling Plantation Drive",
+    description:
+      "Parents, youth volunteers, and neighborhood children planted and watered over 250 native shade and fruit saplings across community greenbelts.",
+    eventType: "Plantation",
+    thumbnailUrl: getFileUrl(
+      "image",
+      "savar-sapling-plantation.jpg",
+      "gallery",
+    ),
+    location: "Savar, Dhaka",
+    eventDate: "2026-11-08T09:00:00.000Z",
+    creatorEmail: "greendhaka@goodtogether.org",
+    creatorName: "Savar Eco Volunteers",
+    creatorPhotoURL: "",
+    createdAt: "2026-10-25T08:00:00.000Z",
+    participantsCount: 54,
+    isStaticShowcase: true,
+  },
+  {
+    id: "static-gallery-mirpur-meals",
+    title: "Mirpur Neighborhood Hot Meal Food Drive",
+    description:
+      "Community cooks and student volunteers prepared and served warm, freshly packed lunches to elders and daily-wage workers along Mirpur.",
+    eventType: "Food Drive",
+    thumbnailUrl: getFileUrl("image", "mirpur-hot-meals.jpg", "gallery"),
+    location: "Mirpur, Dhaka",
+    eventDate: "2026-10-29T12:00:00.000Z",
+    creatorEmail: "care@goodtogether.org",
+    creatorName: "Dhaka Care Network",
+    creatorPhotoURL: "",
+    createdAt: "2026-10-15T08:00:00.000Z",
+    participantsCount: 74,
+    isStaticShowcase: true,
+  },
+  {
+    id: "static-gallery-khulna-library",
+    title: "Khulna Community Storybook Library & Reading Day",
+    description:
+      "Volunteers organized wooden bookshelves with donated children's books and hosted a joyful afternoon reading circle for primary school kids.",
+    eventType: "Education",
+    thumbnailUrl: getFileUrl(
+      "image",
+      "khulna-storybook-library.jpg",
+      "gallery",
+    ),
+    location: "Khulna, Bangladesh",
+    eventDate: "2026-10-19T10:00:00.000Z",
+    creatorEmail: "learn@goodtogether.org",
+    creatorName: "Bright Steps Youth",
+    creatorPhotoURL: "",
+    createdAt: "2026-10-05T08:00:00.000Z",
+    participantsCount: 41,
+    isStaticShowcase: true,
+  },
+  {
+    id: "static-gallery-barishal-eye-camp",
+    title: "Barishal Free Senior Eye Checkup & Glasses Camp",
+    description:
+      "Volunteer ophthalmologists and nursing students conducted free vision screenings and distributed prescription reading glasses to senior residents.",
+    eventType: "Healthcare",
+    thumbnailUrl: getFileUrl("image", "barishal-eye-camp.jpg", "gallery"),
+    location: "Barishal, Bangladesh",
+    eventDate: "2026-10-11T09:00:00.000Z",
+    creatorEmail: "health@goodtogether.org",
+    creatorName: "CarePulse Volunteers",
+    creatorPhotoURL: "",
+    createdAt: "2026-09-28T08:00:00.000Z",
+    participantsCount: 93,
+    isStaticShowcase: true,
+  },
+];
 
 function getCompletedAgoLabel(eventDate: Date): string {
   const daysAgo = differenceInCalendarDays(
@@ -99,10 +215,10 @@ function GalleryPhotoTile({
   total,
   onSelect,
 }: {
-  event: CommunityEvent;
+  event: GalleryMemoryItem;
   index: number;
   total: number;
-  onSelect: (event: CommunityEvent) => void;
+  onSelect: (event: GalleryMemoryItem) => void;
 }) {
   const [brokenUrl, setBrokenUrl] = React.useState<string | null>(null);
   const parsedDate = React.useMemo(
@@ -247,7 +363,7 @@ function PastEventsGallerySkeleton() {
 }
 
 export function PastEventsGallery() {
-  const { events: allPastEvents, isLoading } = usePastEvents();
+  const { events: livePastEvents, isLoading } = usePastEvents();
   const slugMap = useEventSlugMap();
   const [selectedType, setSelectedType] = React.useState<"all" | EventType>(
     "all",
@@ -257,6 +373,13 @@ export function PastEventsGallery() {
   const [brokenLightboxUrl, setBrokenLightboxUrl] = React.useState<
     string | null
   >(null);
+
+  // Live expired MongoDB events always appear first, paired with curated static community moments
+  // so the Gallery section always showcases real service photography even before live drives expire.
+  const allPastEvents = React.useMemo<GalleryMemoryItem[]>(
+    () => [...livePastEvents, ...STATIC_GALLERY_MEMORIES],
+    [livePastEvents],
+  );
 
   // Close transient lightbox dialog if Next.js Activity hides this route.
   React.useLayoutEffect(() => {
@@ -671,10 +794,22 @@ export function PastEventsGallery() {
 
                   <Button
                     nativeButton={false}
-                    render={<Link href={getEventHref(activeEvent, slugMap)} />}
+                    render={
+                      <Link
+                        href={
+                          activeEvent.isStaticShowcase
+                            ? `/upcoming-events?type=${encodeURIComponent(activeEvent.eventType)}`
+                            : getEventHref(activeEvent, slugMap)
+                        }
+                      />
+                    }
                     className="h-10 gap-2 rounded-xl border border-white/10 bg-brand-deep px-5 text-xs font-semibold text-brand-deep-foreground shadow-xs hover:bg-brand-deep/90 dark:border-emerald-300/20"
                   >
-                    <span>View Event Archive</span>
+                    <span>
+                      {activeEvent.isStaticShowcase
+                        ? `Explore ${activeEvent.eventType} Drives`
+                        : "View Event Archive"}
+                    </span>
                     <ArrowRight className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
