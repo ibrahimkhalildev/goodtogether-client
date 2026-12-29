@@ -229,27 +229,14 @@ export function filterEventsByCreator(
     );
 }
 
-export function deleteLocalEvent(
-  eventId: string,
-  requesterEmail: string,
-): { ok: true } | { ok: false; error: string } {
-  const existing = cachedEvents.find((item) => item.id === eventId);
+export function removeSyncedEvent(eventId: string): void {
+  if (typeof window === "undefined") return;
+  cleanupLegacyDummyStorage();
 
-  if (!existing) {
-    return { ok: false, error: "Event could not be found." };
+  const nextEvents = cachedEvents.filter((item) => item.id !== eventId);
+  if (nextEvents.length !== cachedEvents.length) {
+    setEventsState(nextEvents);
   }
-
-  if (
-    existing.creatorEmail.trim().toLowerCase() !==
-    requesterEmail.trim().toLowerCase()
-  ) {
-    return {
-      ok: false,
-      error: "You can only delete events that you created.",
-    };
-  }
-
-  setEventsState(cachedEvents.filter((item) => item.id !== eventId));
 
   // Remove any local join records referencing the deleted event.
   const currentJoins = readStoredJoinedEvents();
@@ -257,8 +244,6 @@ export function deleteLocalEvent(
   if (nextJoins.length !== currentJoins.length) {
     writeStoredJoinedEvents(nextJoins);
   }
-
-  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------

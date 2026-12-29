@@ -118,6 +118,23 @@ export type UpdateRemoteEventResult =
   | UpdateRemoteEventSuccess
   | UpdateRemoteEventFailure;
 
+export interface DeleteRemoteEventFailure {
+  ok: false;
+  message: string;
+  errors?: Record<string, string>;
+  status?: number;
+}
+
+export interface DeleteRemoteEventSuccess {
+  ok: true;
+  deletedId: string;
+  deletedCount: number;
+}
+
+export type DeleteRemoteEventResult =
+  | DeleteRemoteEventSuccess
+  | DeleteRemoteEventFailure;
+
 export async function createRemoteEvent(
   input: CreateEventInput,
 ): Promise<CreateRemoteEventResult> {
@@ -264,6 +281,61 @@ export async function updateRemoteEvent(
     }
 
     return { ok: true, event: normalized };
+  } catch {
+    return {
+      ok: false,
+      message:
+        "Unable to reach the GoodTogether server right now. Check your connection and try again.",
+    };
+  }
+}
+
+export async function deleteRemoteEvent(
+  eventId: string,
+  requesterEmail: string,
+): Promise<DeleteRemoteEventResult> {
+  const normalizedRequester = requesterEmail.trim().toLowerCase();
+  const query = normalizedRequester
+    ? `?creatorEmail=${encodeURIComponent(normalizedRequester)}`
+    : "";
+  const endpoint = `${getEventsApiBaseUrl()}/events/${encodeURIComponent(eventId)}${query}`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: normalizedRequester
+        ? JSON.stringify({ creatorEmail: normalizedRequester })
+        : undefined,
+    });
+
+    const payload = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      message?: string;
+      errors?: Record<string, string>;
+      deletedCount?: number;
+      deletedId?: string;
+    } | null;
+
+    if (!response.ok || payload?.success === false) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          payload?.message ||
+          `Could not delete event (HTTP ${response.status}). Please try again.`,
+        errors: payload?.errors,
+      };
+    }
+
+    return {
+      ok: true,
+      deletedId: String(payload?.deletedId ?? eventId),
+      deletedCount:
+        typeof payload?.deletedCount === "number" ? payload.deletedCount : 1,
+    };
   } catch {
     return {
       ok: false,

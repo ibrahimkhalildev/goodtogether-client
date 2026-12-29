@@ -28,10 +28,12 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserCheck,
   UserMinus,
   Users,
 } from "lucide-react";
+import { DeleteEventDialog } from "@/components/events/delete-event-dialog";
 import { EditEventDialog } from "@/components/events/edit-event-dialog";
 import { EventCard } from "@/components/events/event-card";
 import { EventDetailsSkeleton } from "@/components/events/event-details-skeleton";
@@ -105,6 +107,7 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
   const [isLeaving, setIsLeaving] = React.useState(false);
   const [copiedLink, setCopiedLink] = React.useState(false);
   const [isEditOpen, setIsEditOpen] = React.useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
   const [brokenImageUrl, setBrokenImageUrl] = React.useState<string | null>(
     null,
   );
@@ -112,6 +115,7 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
   React.useLayoutEffect(() => {
     return () => {
       setIsEditOpen(false);
+      setIsDeleteOpen(false);
     };
   }, []);
 
@@ -667,15 +671,27 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
                 </div>
 
                 {isCreator && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsEditOpen(true)}
-                    className="h-9.5 shrink-0 cursor-pointer gap-1.5 rounded-xl border-primary/25 bg-background px-4 text-xs font-semibold text-brand-deep hover:border-brand-deep/40 hover:bg-accent hover:text-primary dark:text-emerald-100"
-                  >
-                    <Pencil className="size-3.5" aria-hidden="true" />
-                    <span>Edit Event</span>
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setIsEditOpen(true)}
+                      className="h-9.5 shrink-0 cursor-pointer gap-1.5 rounded-xl border-primary/25 bg-background px-4 text-xs font-semibold text-brand-deep hover:border-brand-deep/40 hover:bg-accent hover:text-primary dark:text-emerald-100"
+                    >
+                      <Pencil className="size-3.5" aria-hidden="true" />
+                      <span>Edit Event</span>
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      onClick={() => setIsDeleteOpen(true)}
+                      className="h-9.5 shrink-0 cursor-pointer gap-1.5 rounded-xl px-4 text-xs font-semibold"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      <span>Delete</span>
+                    </Button>
+                  </div>
                 )}
               </div>
 
@@ -1122,11 +1138,19 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
       </div>
 
       {isCreator && user && (
-        <EditEventDialog
-          event={isEditOpen ? event : null}
-          requesterEmail={user.email}
-          onOpenChange={setIsEditOpen}
-        />
+        <>
+          <EditEventDialog
+            event={isEditOpen ? event : null}
+            requesterEmail={user.email}
+            onOpenChange={setIsEditOpen}
+          />
+          <DeleteEventDialog
+            event={isDeleteOpen ? event : null}
+            requesterEmail={user.email}
+            onOpenChange={setIsDeleteOpen}
+            onDeleted={() => router.replace("/manage-events")}
+          />
+        </>
       )}
     </div>
   );

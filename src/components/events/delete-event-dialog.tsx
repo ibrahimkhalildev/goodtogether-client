@@ -14,53 +14,81 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "@/components/ui/toast";
-import { deleteLocalEvent } from "@/lib/services/events-store";
+import { deleteRemoteEvent } from "@/lib/services/events-api";
+import {
+  refreshBackendEvents,
+  removeSyncedEvent,
+} from "@/lib/services/events-store";
 import type { CommunityEvent } from "@/types/event";
 
 interface DeleteEventDialogProps {
   event: CommunityEvent | null;
   requesterEmail: string;
   onOpenChange: (open: boolean) => void;
+  onDeleted?: (event: CommunityEvent) => void;
 }
 
 export function DeleteEventDialog({
   event,
   requesterEmail,
   onOpenChange,
+  onDeleted,
 }: DeleteEventDialogProps) {
   const [isDeleting, setIsDeleting] = React.useState(false);
+
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    if (isDeleting) return;
+    onOpenChange(nextOpen);
+  };
 
   const handleConfirmDelete = async () => {
     if (!event || isDeleting) return;
     setIsDeleting(true);
 
     try {
-      // Frontend local delete until Express + MongoDB + JWT DELETE /events/:id is connected.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      const result = await deleteRemoteEvent(event.id, requesterEmail);
 
-      const result = deleteLocalEvent(event.id, requesterEmail);
       if (!result.ok) {
+        const firstError =
+          Object.values(result.errors ?? {})[0] || result.message;
+
         toast.add({
-          title: "Delete blocked",
-          description: result.error,
+          title:
+            result.status === 403
+              ? "Delete not authorized"
+              : result.status === 404
+                ? "Event already removed"
+                : "Could not delete event",
+          description: firstError,
           type: "error",
         });
+
+        if (result.status === 404) {
+          removeSyncedEvent(event.id);
+          void refreshBackendEvents();
+          onOpenChange(false);
+          onDeleted?.(event);
+        }
         return;
       }
+
+      removeSyncedEvent(event.id);
+      void refreshBackendEvents();
 
       toast.add({
         title: "Event deleted",
         description: `"${event.title}" has been permanently removed.`,
-        type: "info",
+        type: "success",
       });
       onOpenChange(false);
+      onDeleted?.(event);
     } finally {
       setIsDeleting(false);
     }
   };
 
   return (
-    <AlertDialog open={Boolean(event)} onOpenChange={onOpenChange}>
+    <AlertDialog open={Boolean(event)} onOpenChange={handleDialogOpenChange}>
       <AlertDialogContent className="rounded-2xl p-6 sm:max-w-md">
         <AlertDialogHeader>
           <AlertDialogMedia className="rounded-xl bg-destructive/12 text-destructive">

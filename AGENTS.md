@@ -33,7 +33,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 | **Styling & Components** | Tailwind CSS `4.3.3` (`@tailwindcss/turbopack`), `shadcn/ui` (`base-nova` built on `@base-ui/react`), `lucide-react`, `next-themes`, `tw-animate-css` |
 | **Forms, Dates & Validation** | `zod` v4 (`^4.6.7`), `date-fns` v4 (`^4.4.0`), `react-day-picker` v10 (`^10.0.3`) |
 | **Typography** | `Plus Jakarta Sans` (`--font-heading`), `Geist` (`--font-sans`), `Geist Mono` (`--font-mono`) via `next/font/google` |
-| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `nextCookies()`); **Events** are fetched, created, and updated strictly via `NEXT_PUBLIC_API_URL` (`https://goodtogether-server.vercel.app` — `POST /events`, `GET /events`, `GET /events/:id`, `PATCH /events/:id`) with zero dummy seed data; client-side delete/join stay reactive in memory/`localStorage` awaiting server mutation endpoints |
+| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `nextCookies()`); **Events** use full CRUD strictly via `NEXT_PUBLIC_API_URL` (`https://goodtogether-server.vercel.app` — `POST /events`, `GET /events`, `GET /events/:id`, `PATCH /events/:id`, `DELETE /events/:id`) with zero dummy seed data; client-side volunteer join tracking stays reactive in `localStorage` awaiting server join endpoints |
 
 ### Common Commands
 - `npm run dev` — Start local Next.js development server (Turbopack)
@@ -104,11 +104,11 @@ goodtogether-client/
     │   ├── events/                   # Event discovery, details, joining, creation & management
     │   │   ├── create-event-skeleton.tsx
     │   │   ├── create-event-view.tsx # Protected 2-column Organizer Studio (EventForm + LiveEventPreview)
-    │   │   ├── delete-event-dialog.tsx # AlertDialog confirmation with creator ownership check
+    │   │   ├── delete-event-dialog.tsx # AlertDialog confirmation calling DELETE /events/:id with creator ownership check
     │   │   ├── edit-event-dialog.tsx # Modal reusing EventForm in edit mode (PATCH /events/:id)
     │   │   ├── event-card.tsx        # 16:9 card with tear-off date tile, turnout & Joined badge
     │   │   ├── event-details-skeleton.tsx
-    │   │   ├── event-details-view.tsx # Full detail view, creator Edit dialog, role picker, auth-aware Join/Leave, related drives
+    │   │   ├── event-details-view.tsx # Full detail view, creator Edit/Delete dialogs, role picker, auth-aware Join/Leave, related drives
     │   │   ├── event-form.tsx        # Reusable 3-step Zod-validated form (future-only date picker, presets)
     │   │   ├── joined-event-card.tsx # Joined drive card with role receipt, View Event & Leave actions
     │   │   ├── joined-events-skeleton.tsx
@@ -167,7 +167,7 @@ goodtogether-client/
     │   │   ├── types.ts
     │   │   └── utils.ts
     │   ├── services/
-    │   │   ├── events-api.ts         # Express backend HTTP client (POST /events, GET /events, GET /events/:id, PATCH /events/:id) via NEXT_PUBLIC_API_URL
+    │   │   ├── events-api.ts         # Express backend HTTP client (POST/GET/PATCH/DELETE /events) via NEXT_PUBLIC_API_URL
     │   │   └── events-store.ts       # Reactive database-backed events store (live MongoDB sync + client join tracking)
     │   └── validators/
     │       ├── auth.ts               # loginSchema, registerSchema, password checks, safe callbackUrl helpers
@@ -196,7 +196,7 @@ goodtogether-client/
 
 ### Linked / Planned Features Not Yet Implemented
 - Interactive newsletter subscription submission in `src/components/layout/footer-newsletter.tsx`.
-- Remaining backend event mutations: migrating `DELETE /events/:id` and `/events/:id/join` + `/joined-events` from `localStorage` once those endpoints are deployed on `goodtogether-server`.
+- Remaining backend event mutations: migrating `/events/:id/join` + `/joined-events` from `localStorage` once those endpoints are deployed on `goodtogether-server`.
 
 ---
 
@@ -210,9 +210,9 @@ goodtogether-client/
 - **Events API & Store (`src/lib/services/events-api.ts` + `events-store.ts`)**
   - `CreateEventView` publishes directly to `POST ${NEXT_PUBLIC_API_URL}/events` (default `https://goodtogether-server.vercel.app/events`), displays inline server field validation errors on `400`, and upserts the created MongoDB event into the store.
   - `EditEventDialog` (used in `/manage-events` and `/events/[id]`) updates directly via `PATCH ${NEXT_PUBLIC_API_URL}/events/:id` with creator-email ownership verification (`403`), inline server validation errors (`400`), missing-event resync (`404`), and reactive store sync preserving local join counts.
+  - `DeleteEventDialog` (used in `/manage-events` and `/events/[id]`) deletes directly via `DELETE ${NEXT_PUBLIC_API_URL}/events/:id` with creator-email ownership verification (`403`), missing-event resync (`404`), and `removeSyncedEvent()` cleanup that purges orphaned local join records.
   - Reactive hooks (`useUpcomingEvents`, `useMyEvents`, `usePastEvents`, `useJoinedEvents`, `useEventDetails`) fetch strictly from `GET /events` (and `GET /events/:id` for direct detail links) with zero dummy seed data, automatically scrubbing any legacy `goodtogether_events_v*` keys from `localStorage`.
   - Joined records live in `localStorage` under `goodtogether_joined_events_v1` (`JoinedEventRecord`).
-  - `deleteLocalEvent` enforces creator-email ownership and purges orphaned join records.
   - `joinLocalEvent` blocks past-dated events and duplicate joins, records the user's participation role, and increments `participantsCount`; `leaveLocalEvent` reverses both atomically.
 - **Validation (`src/lib/validators/`)**
   - Uses **Zod v4** idioms (`.check(z.email(...))`, `.check(z.url(...))`).
