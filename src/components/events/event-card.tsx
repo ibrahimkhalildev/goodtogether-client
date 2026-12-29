@@ -39,7 +39,10 @@ export function EventCard({ event }: EventCardProps) {
   const { user } = useAuth();
   const joinedEventIds = useJoinedEventIds(user?.email);
   const isJoined = joinedEventIds.has(event.id);
-  const [imageError, setImageError] = React.useState(false);
+  const [brokenImageUrl, setBrokenImageUrl] = React.useState<string | null>(
+    null,
+  );
+  const imageError = brokenImageUrl === event.thumbnailUrl;
   const parsedDate = React.useMemo(
     () => new Date(event.eventDate),
     [event.eventDate],
@@ -65,7 +68,7 @@ export function EventCard({ event }: EventCardProps) {
             alt={event.title}
             fill
             unoptimized
-            onError={() => setImageError(true)}
+            onError={() => setBrokenImageUrl(event.thumbnailUrl)}
             className="object-cover transition-transform duration-500 group-hover:scale-105"
           />
         )}

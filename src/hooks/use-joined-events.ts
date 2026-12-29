@@ -2,24 +2,15 @@
 
 import * as React from "react";
 import {
-  ensureBackendEventsSynced,
-  filterJoinedEventsByUser,
-  getAllEventsSnapshot,
-  getEventsStatusSnapshot,
-  getJoinedEventsSnapshot,
-  subscribeToEvents,
+  ensureUserJoinedEventsSynced,
+  getUserJoinedItemsSnapshot,
+  getUserJoinedStatusSnapshot,
   subscribeToJoinedEvents,
   type EventsStoreStatus,
 } from "@/lib/services/events-store";
-import type {
-  CommunityEvent,
-  JoinedEventItem,
-  JoinedEventRecord,
-} from "@/types/event";
+import type { JoinedEventItem } from "@/types/event";
 
 const emptySubscribe = () => () => {};
-const EMPTY_EVENTS: CommunityEvent[] = [];
-const EMPTY_JOINS: JoinedEventRecord[] = [];
 const EMPTY_JOINED_ITEMS: JoinedEventItem[] = [];
 const INITIAL_STATUS: EventsStoreStatus = "idle";
 
@@ -29,36 +20,26 @@ export function useJoinedEvents(userEmail?: string | null) {
     () => true,
     () => false,
   );
-  const allEvents = React.useSyncExternalStore(
-    subscribeToEvents,
-    getAllEventsSnapshot,
-    () => EMPTY_EVENTS,
+  const joinedEvents = React.useSyncExternalStore(
+    subscribeToJoinedEvents,
+    () => getUserJoinedItemsSnapshot(userEmail),
+    () => EMPTY_JOINED_ITEMS,
   );
   const status = React.useSyncExternalStore(
-    subscribeToEvents,
-    getEventsStatusSnapshot,
-    () => INITIAL_STATUS,
-  );
-  const allJoins = React.useSyncExternalStore(
     subscribeToJoinedEvents,
-    getJoinedEventsSnapshot,
-    () => EMPTY_JOINS,
+    () => getUserJoinedStatusSnapshot(userEmail),
+    () => INITIAL_STATUS,
   );
 
   React.useEffect(() => {
-    void ensureBackendEventsSynced();
-  }, []);
-
-  const joinedEvents = React.useMemo(
-    () =>
-      hydrated && userEmail
-        ? filterJoinedEventsByUser(allEvents, allJoins, userEmail)
-        : EMPTY_JOINED_ITEMS,
-    [hydrated, allEvents, allJoins, userEmail],
-  );
+    if (!hydrated || !userEmail) return;
+    void ensureUserJoinedEventsSynced(userEmail);
+  }, [hydrated, userEmail]);
 
   return {
-    joinedEvents,
-    isLoading: !hydrated || status === "idle" || status === "loading",
+    joinedEvents: hydrated && userEmail ? joinedEvents : EMPTY_JOINED_ITEMS,
+    isLoading:
+      !hydrated ||
+      (Boolean(userEmail) && (status === "idle" || status === "loading")),
   };
 }

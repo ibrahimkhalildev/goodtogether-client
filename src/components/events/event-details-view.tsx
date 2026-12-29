@@ -48,8 +48,15 @@ import {
 } from "@/config/events";
 import { useEventDetails } from "@/hooks/use-event-details";
 import {
-  joinLocalEvent,
-  leaveLocalEvent,
+  joinRemoteEvent,
+  leaveRemoteEvent,
+} from "@/lib/services/events-api";
+import {
+  recordSyncedJoin,
+  refreshEventParticipants,
+  refreshUserJoinedEvents,
+  removeSyncedJoin,
+  syncSingleRemoteEvent,
 } from "@/lib/services/events-store";
 import { cn } from "@/lib/utils";
 import type { JoinParticipationRole } from "@/types/event";
@@ -256,29 +263,40 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
     setIsJoining(true);
 
     try {
-      // Frontend local persistence until Express + MongoDB + JWT POST /events/:id/join is connected.
-      await new Promise((resolve) => setTimeout(resolve, 340));
-
-      const result = joinLocalEvent({
-        eventId: event.id,
-        userEmail: user.email,
-        userName: user.name,
-        userPhotoURL: user.photoURL,
-        role: selectedRole,
-      });
+      const result = await joinRemoteEvent(
+        {
+          eventId: event.id,
+          userEmail: user.email,
+          userName: user.name,
+          userPhotoURL: user.photoURL,
+          role: selectedRole,
+        },
+        event,
+      );
 
       if (!result.ok) {
         toast.add({
-          title: "Could not join event",
-          description: result.error,
-          type: "error",
+          title:
+            result.status === 409
+              ? "Already joined"
+              : "Could not join event",
+          description: result.message,
+          type: result.status === 409 ? "info" : "error",
         });
+
+        if (result.status === 409) {
+          void refreshUserJoinedEvents(user.email);
+          void refreshEventParticipants(event.id);
+          void syncSingleRemoteEvent(event.id);
+        }
         return;
       }
 
+      recordSyncedJoin(result.record, result.event);
+
       toast.add({
         title: "You've joined the event!",
-        description: `Confirmed as ${selectedRole} for "${event.title}".`,
+        description: `Confirmed as ${result.record.role} for "${result.event.title}".`,
         type: "success",
       });
     } finally {
@@ -292,18 +310,28 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
     setIsLeaving(true);
 
     try {
-      // Frontend local update until Express + MongoDB + JWT DELETE /events/:id/join is connected.
-      await new Promise((resolve) => setTimeout(resolve, 280));
-
-      const result = leaveLocalEvent(event.id, user.email);
+      const result = await leaveRemoteEvent(event.id, user.email);
       if (!result.ok) {
         toast.add({
           title: "Could not update participation",
-          description: result.error,
+          description: result.message,
           type: "error",
         });
+
+        if (result.status === 404) {
+          removeSyncedJoin(event.id, user.email);
+          void refreshUserJoinedEvents(user.email);
+          void refreshEventParticipants(event.id);
+        }
         return;
       }
+
+      removeSyncedJoin(
+        event.id,
+        user.email,
+        result.event,
+        result.participantsCount,
+      );
 
       toast.add({
         title: "Participation cancelled",

@@ -33,7 +33,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 | **Styling & Components** | Tailwind CSS `4.3.3` (`@tailwindcss/turbopack`), `shadcn/ui` (`base-nova` built on `@base-ui/react`), `lucide-react`, `next-themes`, `tw-animate-css` |
 | **Forms, Dates & Validation** | `zod` v4 (`^4.6.7`), `date-fns` v4 (`^4.4.0`), `react-day-picker` v10 (`^10.0.3`) |
 | **Typography** | `Plus Jakarta Sans` (`--font-heading`), `Geist` (`--font-sans`), `Geist Mono` (`--font-mono`) via `next/font/google` |
-| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `nextCookies()`); **Events** use full CRUD strictly via `NEXT_PUBLIC_API_URL` (`https://goodtogether-server.vercel.app` — `POST /events`, `GET /events`, `GET /events/:id`, `PATCH /events/:id`, `DELETE /events/:id`) with zero dummy seed data; client-side volunteer join tracking stays reactive in `localStorage` awaiting server join endpoints |
+| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `nextCookies()`); **Events & Joins** are 100% MongoDB-backed via `NEXT_PUBLIC_API_URL` (`https://goodtogether-server.vercel.app` — `POST/GET/PATCH/DELETE /events`, `POST/DELETE /events/:id/join`, `GET /events/:id/participants`, `GET /joined-events`) with zero dummy seed data and zero `localStorage` event/join fallbacks |
 
 ### Common Commands
 - `npm run dev` — Start local Next.js development server (Turbopack)
@@ -126,12 +126,13 @@ goodtogether-client/
     │   │   ├── hero-section.tsx      # Full-width hero banner, dual CTAs, floating action card
     │   │   ├── past-events-gallery.tsx # Expired/completed drives photo mosaic & memory lightbox (#gallery)
     │   │   ├── platform-features.tsx # Split-tone asymmetric bento Platform Features section (#features)
-    │   │   └── recent-upcoming-events.tsx # Live 6-event showcase (Spotlight + Trio + Horizontal Duo) with cause filters
+    │   │   └── recent-upcoming-events.tsx # Live 6-event 3-column grid backed by GET /events?upcoming=true&limit=6 with cause filters
     │   ├── layout/                   # Global site chrome
+    │   │   ├── back-to-top-button.tsx # Smooth scroll-to-top pill button for SiteFooter
     │   │   ├── brand-logo.tsx        # Logo + GoodTogether wordmark (default & inverted variants)
-    │   │   ├── footer-newsletter.tsx # Overlapping top-footer newsletter section (#newsletter)
+    │   │   ├── footer-newsletter.tsx # Overlapping interactive weekly dispatch newsletter card (#newsletter)
     │   │   ├── header.tsx            # Sticky nav (Suspense-isolated active links), user menu, mobile Sheet
-    │   │   ├── site-footer.tsx       # 5-column deep forest-teal footer
+    │   │   ├── site-footer.tsx       # Deep forest-teal editorial footer with CTA ribbon, cause pills, HQ card & watermark
     │   │   ├── site-header.tsx       # TopHeader + Header wrapper
     │   │   ├── social-icons.tsx
     │   │   ├── theme-toggle.tsx      # Light/dark switcher (next-themes)
@@ -153,6 +154,7 @@ goodtogether-client/
     │   ├── use-mobile.ts             # Responsive breakpoint hook (shadcn boilerplate)
     │   ├── use-my-events.ts          # Reactive creator-scoped events hook
     │   ├── use-past-events.ts        # Reactive date-expired past events hook (most recent first)
+    │   ├── use-recent-upcoming-events.ts # Direct GET /events?upcoming=true&limit=6 MongoDB-limited home hook
     │   └── use-upcoming-events.ts    # Reactive future-dated upcoming events hook
     ├── lib/                          # Utilities, services & schemas
     │   ├── auth.ts                   # Better Auth server config (MongoDB adapter, Email/Password, Google OAuth, additionalFields, nextCookies)
@@ -167,8 +169,8 @@ goodtogether-client/
     │   │   ├── types.ts
     │   │   └── utils.ts
     │   ├── services/
-    │   │   ├── events-api.ts         # Express backend HTTP client (POST/GET/PATCH/DELETE /events) via NEXT_PUBLIC_API_URL
-    │   │   └── events-store.ts       # Reactive database-backed events store (live MongoDB sync + client join tracking)
+    │   │   ├── events-api.ts         # Express backend HTTP client (Events CRUD + Join/Leave/Participants/Joined-Events) via NEXT_PUBLIC_API_URL
+    │   │   └── events-store.ts       # Reactive MongoDB-backed in-memory cache for events, user joined items & event rosters
     │   └── validators/
     │       ├── auth.ts               # loginSchema, registerSchema, password checks, safe callbackUrl helpers
     │       └── event.ts              # eventFormSchema (future-date enforcement), image URL check
@@ -195,8 +197,7 @@ goodtogether-client/
 | `/register` | `(auth)` | Public | Static (`○`) | Standalone split-card registration with live avatar preview and live password checklist |
 
 ### Linked / Planned Features Not Yet Implemented
-- Interactive newsletter subscription submission in `src/components/layout/footer-newsletter.tsx`.
-- Remaining backend event mutations: migrating `/events/:id/join` + `/joined-events` from `localStorage` once those endpoints are deployed on `goodtogether-server`.
+- Persisting newsletter subscriptions from `src/components/layout/footer-newsletter.tsx` to a backend endpoint (currently client-validated with instant toast & confirmation state).
 
 ---
 
@@ -211,9 +212,8 @@ goodtogether-client/
   - `CreateEventView` publishes directly to `POST ${NEXT_PUBLIC_API_URL}/events` (default `https://goodtogether-server.vercel.app/events`), displays inline server field validation errors on `400`, and upserts the created MongoDB event into the store.
   - `EditEventDialog` (used in `/manage-events` and `/events/[id]`) updates directly via `PATCH ${NEXT_PUBLIC_API_URL}/events/:id` with creator-email ownership verification (`403`), inline server validation errors (`400`), missing-event resync (`404`), and reactive store sync preserving local join counts.
   - `DeleteEventDialog` (used in `/manage-events` and `/events/[id]`) deletes directly via `DELETE ${NEXT_PUBLIC_API_URL}/events/:id` with creator-email ownership verification (`403`), missing-event resync (`404`), and `removeSyncedEvent()` cleanup that purges orphaned local join records.
-  - Reactive hooks (`useUpcomingEvents`, `useMyEvents`, `usePastEvents`, `useJoinedEvents`, `useEventDetails`) fetch strictly from `GET /events` (and `GET /events/:id` for direct detail links) with zero dummy seed data, automatically scrubbing any legacy `goodtogether_events_v*` keys from `localStorage`.
-  - Joined records live in `localStorage` under `goodtogether_joined_events_v1` (`JoinedEventRecord`).
-  - `joinLocalEvent` blocks past-dated events and duplicate joins, records the user's participation role, and increments `participantsCount`; `leaveLocalEvent` reverses both atomically.
+  - Reactive hooks (`useUpcomingEvents`, `useMyEvents`, `usePastEvents`, `useRecentUpcomingEvents`, `useJoinedEvents`, `useEventDetails`, `useJoinedEventIds`) fetch strictly from MongoDB (`GET /events`, `GET /events?upcoming=true&limit=6`, `GET /events/:id`, `GET /events/:id/participants`, `GET /joined-events?userEmail=...`) with zero dummy seed data, automatically scrubbing any legacy `goodtogether_events_v*` and `goodtogether_joined_events_v1` keys from `localStorage`.
+  - `EventDetailsView` and `LeaveEventDialog` call `POST /events/:id/join` and `DELETE /events/:id/join`, storing both event and user data in MongoDB's `joined_events` collection (enforcing a unique `(eventId, userEmail)` index, blocking closed events, and syncing authoritative `participantsCount` via `recordSyncedJoin` / `removeSyncedJoin`).
 - **Validation (`src/lib/validators/`)**
   - Uses **Zod v4** idioms (`.check(z.email(...))`, `.check(z.url(...))`).
   - `eventFormSchema` strictly enforces future-only dates (tomorrow or later via `getTomorrowStart()`).
@@ -245,7 +245,7 @@ goodtogether-client/
    - Keep `usePathname()` isolated in leaf nav link components inside `src/components/layout/header.tsx` so shared layouts remain prerenderable on dynamic routes like `/events/[id]`.
    - Because Cache Components preserves visited routes with React `<Activity>`, clean up timers/effects properly and track failed image URLs by string (rather than stale boolean flags).
 2. **`useSyncExternalStore` Referential Stability**
-   - Snapshot readers (`getAllEventsSnapshot`, `getJoinedEventsSnapshot`, `readStoredUser`) MUST return cached references (including module-level empty constants like `EMPTY_EVENTS` / `EMPTY_JOINED_RECORDS`) on every branch—never allocate a fresh `[]` or `{}` per call, or React will throw *"The result of getSnapshot should be cached to avoid an infinite loop"*.
+   - Snapshot readers (`getAllEventsSnapshot`, `getUserJoinedItemsSnapshot`, `getEventParticipantsSnapshot`) MUST return cached references (including module-level empty constants like `EMPTY_EVENTS` / `EMPTY_JOINED_RECORDS` / `EMPTY_JOINED_ITEMS`) on every branch—never allocate a fresh `[]` or `{}` per call, or React will throw *"The result of getSnapshot should be cached to avoid an infinite loop"*.
 3. **Hydration-Safe Client Reads**
    - Never read `localStorage` directly during SSR render; use `useSyncExternalStore` with deterministic server snapshots and guard skeletons/redirects with `hydrated` / `isPending`.
 4. **Lint Baseline**

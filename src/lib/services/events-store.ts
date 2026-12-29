@@ -1,67 +1,80 @@
 import { isBefore, startOfDay } from "date-fns";
 import {
   fetchRemoteEventById,
+  fetchRemoteEventParticipants,
   fetchRemoteEvents,
+  fetchRemoteJoinedEvents,
 } from "@/lib/services/events-api";
 import type {
   CommunityEvent,
   JoinedEventItem,
   JoinedEventRecord,
-  JoinEventInput,
 } from "@/types/event";
 
 export const EVENTS_CHANGE_EVENT = "goodtogether-events-change";
-const JOINED_EVENTS_STORAGE_KEY = "goodtogether_joined_events_v1";
+export const EVENTS_MUTATION_EVENT = "goodtogether-events-mutation";
 export const JOINED_EVENTS_CHANGE_EVENT = "goodtogether-joined-events-change";
 
-const LEGACY_DUMMY_EVENT_STORAGE_KEYS = [
+const LEGACY_LOCAL_STORAGE_KEYS = [
   "goodtogether_events_v1",
   "goodtogether_events_v2",
   "goodtogether_events_v3",
   "goodtogether_events_v4",
   "goodtogether_events_v5",
   "goodtogether_events_v6",
+  "goodtogether_joined_events_v1",
 ] as const;
 
 export type EventsStoreStatus = "idle" | "loading" | "ready" | "error";
 
 const EMPTY_EVENTS: CommunityEvent[] = [];
+const EMPTY_JOINED_RECORDS: JoinedEventRecord[] = [];
+const EMPTY_JOINED_ITEMS: JoinedEventItem[] = [];
+
 let cachedEvents: CommunityEvent[] = EMPTY_EVENTS;
 let storeStatus: EventsStoreStatus = "idle";
 let backendSyncPromise: Promise<void> | null = null;
-let hasCleanedLegacyDummyData = false;
+let hasCleanedLegacyStorage = false;
 
-function cleanupLegacyDummyStorage(): void {
-  if (typeof window === "undefined" || hasCleanedLegacyDummyData) return;
-  hasCleanedLegacyDummyData = true;
+// MongoDB-backed in-memory caches for joined events (by user email) & rosters (by event ID)
+const userJoinedCache = new Map<string, JoinedEventItem[]>();
+const userJoinedStatus = new Map<string, EventsStoreStatus>();
+const userJoinedSyncPromises = new Map<string, Promise<void>>();
+
+const eventParticipantsCache = new Map<string, JoinedEventRecord[]>();
+const eventParticipantsStatus = new Map<string, EventsStoreStatus>();
+const eventParticipantsSyncPromises = new Map<string, Promise<void>>();
+
+function cleanupLegacyLocalStorage(): void {
+  if (typeof window === "undefined" || hasCleanedLegacyStorage) return;
+  hasCleanedLegacyStorage = true;
 
   try {
-    for (const key of LEGACY_DUMMY_EVENT_STORAGE_KEYS) {
+    for (const key of LEGACY_LOCAL_STORAGE_KEYS) {
       window.localStorage.removeItem(key);
-    }
-
-    // Remove any join records pointing at removed dummy seed IDs (evt-*).
-    const rawJoins = window.localStorage.getItem(JOINED_EVENTS_STORAGE_KEY);
-    if (rawJoins) {
-      const parsed = JSON.parse(rawJoins) as JoinedEventRecord[];
-      if (Array.isArray(parsed)) {
-        const cleaned = parsed.filter(
-          (record) =>
-            record?.eventId && !record.eventId.startsWith("evt-"),
-        );
-        if (cleaned.length !== parsed.length) {
-          writeStoredJoinedEvents(cleaned);
-        }
-      }
     }
   } catch {
     // Ignore storage errors in restricted browsing modes.
   }
 }
 
+function normalizeEmail(email?: string | null): string {
+  return email?.trim().toLowerCase() ?? "";
+}
+
 function notifyEventsChanged(): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(EVENTS_CHANGE_EVENT));
+}
+
+function notifyEventsMutated(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(EVENTS_MUTATION_EVENT));
+}
+
+function notifyJoinedEventsChanged(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(JOINED_EVENTS_CHANGE_EVENT));
 }
 
 function setEventsState(
@@ -75,32 +88,43 @@ function setEventsState(
   notifyEventsChanged();
 }
 
-function applyLocalJoinCounts(
-  events: readonly CommunityEvent[],
-): CommunityEvent[] {
-  const joins = readStoredJoinedEvents();
-  if (joins.length === 0) return [...events];
-
-  const joinCounts = new Map<string, number>();
-  for (const record of joins) {
-    joinCounts.set(record.eventId, (joinCounts.get(record.eventId) ?? 0) + 1);
-  }
-
-  return events.map((event) => {
-    const localJoinCount = joinCounts.get(event.id) ?? 0;
-    if (localJoinCount === 0) return event;
-    return {
-      ...event,
-      participantsCount: Math.max(event.participantsCount, localJoinCount),
-    };
-  });
+function sortJoinedItemsByDate(
+  items: readonly JoinedEventItem[],
+): JoinedEventItem[] {
+  if (items.length === 0) return EMPTY_JOINED_ITEMS;
+  return [...items].sort(
+    (a, b) =>
+      new Date(a.event.eventDate).getTime() -
+      new Date(b.event.eventDate).getTime(),
+  );
 }
+
+function sortParticipantsByJoinedAt(
+  records: readonly JoinedEventRecord[],
+): JoinedEventRecord[] {
+  if (records.length === 0) return EMPTY_JOINED_RECORDS;
+  return [...records].sort(
+    (a, b) => new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime(),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Events Store (MongoDB-backed)
+// ---------------------------------------------------------------------------
 
 export function subscribeToEvents(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   window.addEventListener(EVENTS_CHANGE_EVENT, callback);
   return () => {
     window.removeEventListener(EVENTS_CHANGE_EVENT, callback);
+  };
+}
+
+export function subscribeToEventMutations(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(EVENTS_MUTATION_EVENT, callback);
+  return () => {
+    window.removeEventListener(EVENTS_MUTATION_EVENT, callback);
   };
 }
 
@@ -114,25 +138,69 @@ export function getEventsStatusSnapshot(): EventsStoreStatus {
 
 export function upsertSyncedEvent(event: CommunityEvent): void {
   if (typeof window === "undefined") return;
-  cleanupLegacyDummyStorage();
+  cleanupLegacyLocalStorage();
 
-  const [withJoins] = applyLocalJoinCounts([event]);
-  const existingIndex = cachedEvents.findIndex(
-    (item) => item.id === withJoins.id,
-  );
+  const existingIndex = cachedEvents.findIndex((item) => item.id === event.id);
   const next =
     existingIndex >= 0
-      ? cachedEvents.map((item, idx) =>
-          idx === existingIndex ? withJoins : item,
-        )
-      : [withJoins, ...cachedEvents];
+      ? cachedEvents.map((item, idx) => (idx === existingIndex ? event : item))
+      : [event, ...cachedEvents];
 
   setEventsState(next, storeStatus === "idle" ? "ready" : storeStatus);
+
+  // Keep any cached joined items pointing at this event in sync with edited fields.
+  let joinedChanged = false;
+  for (const [email, items] of userJoinedCache.entries()) {
+    if (!items.some((entry) => entry.event.id === event.id)) continue;
+    const updatedItems = sortJoinedItemsByDate(
+      items.map((entry) =>
+        entry.event.id === event.id ? { ...entry, event } : entry,
+      ),
+    );
+    userJoinedCache.set(email, updatedItems);
+    joinedChanged = true;
+  }
+  if (joinedChanged) {
+    notifyJoinedEventsChanged();
+  }
+
+  notifyEventsMutated();
+}
+
+export function removeSyncedEvent(eventId: string): void {
+  if (typeof window === "undefined") return;
+  cleanupLegacyLocalStorage();
+
+  const nextEvents = cachedEvents.filter((item) => item.id !== eventId);
+  if (nextEvents.length !== cachedEvents.length) {
+    setEventsState(nextEvents);
+  }
+
+  let joinedChanged = false;
+  for (const [email, items] of userJoinedCache.entries()) {
+    const filtered = items.filter((entry) => entry.event.id !== eventId);
+    if (filtered.length !== items.length) {
+      userJoinedCache.set(
+        email,
+        filtered.length > 0 ? filtered : EMPTY_JOINED_ITEMS,
+      );
+      joinedChanged = true;
+    }
+  }
+  if (eventParticipantsCache.delete(eventId)) {
+    eventParticipantsStatus.delete(eventId);
+    joinedChanged = true;
+  }
+  if (joinedChanged) {
+    notifyJoinedEventsChanged();
+  }
+
+  notifyEventsMutated();
 }
 
 export async function refreshBackendEvents(): Promise<void> {
   if (typeof window === "undefined") return;
-  cleanupLegacyDummyStorage();
+  cleanupLegacyLocalStorage();
 
   if (storeStatus === "idle") {
     storeStatus = "loading";
@@ -141,7 +209,7 @@ export async function refreshBackendEvents(): Promise<void> {
 
   try {
     const remoteEvents = await fetchRemoteEvents();
-    setEventsState(applyLocalJoinCounts(remoteEvents), "ready");
+    setEventsState(remoteEvents, "ready");
   } catch {
     storeStatus = "error";
     notifyEventsChanged();
@@ -152,7 +220,7 @@ export function ensureBackendEventsSynced(): Promise<void> {
   if (typeof window === "undefined") {
     return Promise.resolve();
   }
-  cleanupLegacyDummyStorage();
+  cleanupLegacyLocalStorage();
 
   if (storeStatus === "ready") {
     return Promise.resolve();
@@ -170,14 +238,22 @@ export async function syncSingleRemoteEvent(
   eventId: string,
 ): Promise<CommunityEvent | null> {
   if (typeof window === "undefined" || !eventId.trim()) return null;
-  cleanupLegacyDummyStorage();
+  cleanupLegacyLocalStorage();
 
   try {
     const remote = await fetchRemoteEventById(eventId);
     if (remote) {
-      const [withJoins] = applyLocalJoinCounts([remote]);
-      upsertSyncedEvent(withJoins);
-      return withJoins;
+      const existingIndex = cachedEvents.findIndex(
+        (item) => item.id === remote.id,
+      );
+      const next =
+        existingIndex >= 0
+          ? cachedEvents.map((item, idx) =>
+              idx === existingIndex ? remote : item,
+            )
+          : [remote, ...cachedEvents];
+      setEventsState(next, storeStatus === "idle" ? "ready" : storeStatus);
+      return remote;
     }
     return null;
   } catch {
@@ -219,93 +295,14 @@ export function filterEventsByCreator(
   events: readonly CommunityEvent[],
   creatorEmail: string,
 ): CommunityEvent[] {
-  const normalized = creatorEmail.trim().toLowerCase();
-  if (!normalized) return [];
+  const normalized = normalizeEmail(creatorEmail);
+  if (!normalized) return EMPTY_EVENTS;
   return events
-    .filter((item) => item.creatorEmail.trim().toLowerCase() === normalized)
+    .filter((item) => normalizeEmail(item.creatorEmail) === normalized)
     .sort(
       (a, b) =>
         new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime(),
     );
-}
-
-export function removeSyncedEvent(eventId: string): void {
-  if (typeof window === "undefined") return;
-  cleanupLegacyDummyStorage();
-
-  const nextEvents = cachedEvents.filter((item) => item.id !== eventId);
-  if (nextEvents.length !== cachedEvents.length) {
-    setEventsState(nextEvents);
-  }
-
-  // Remove any local join records referencing the deleted event.
-  const currentJoins = readStoredJoinedEvents();
-  const nextJoins = currentJoins.filter((record) => record.eventId !== eventId);
-  if (nextJoins.length !== currentJoins.length) {
-    writeStoredJoinedEvents(nextJoins);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Joined Events Store (Client tracking until backend /join endpoints are added)
-// ---------------------------------------------------------------------------
-
-const EMPTY_JOINED_RECORDS: JoinedEventRecord[] = [];
-let cachedJoinedRaw: string | null | undefined = undefined;
-let cachedJoinedRecords: JoinedEventRecord[] = EMPTY_JOINED_RECORDS;
-
-function readStoredJoinedEvents(): JoinedEventRecord[] {
-  if (typeof window === "undefined") return EMPTY_JOINED_RECORDS;
-  try {
-    const raw = window.localStorage.getItem(JOINED_EVENTS_STORAGE_KEY);
-    if (raw === cachedJoinedRaw) return cachedJoinedRecords;
-    cachedJoinedRaw = raw;
-    if (!raw) {
-      cachedJoinedRecords = EMPTY_JOINED_RECORDS;
-      return cachedJoinedRecords;
-    }
-    const parsed = JSON.parse(raw) as JoinedEventRecord[];
-    cachedJoinedRecords = Array.isArray(parsed)
-      ? parsed
-      : EMPTY_JOINED_RECORDS;
-    return cachedJoinedRecords;
-  } catch {
-    cachedJoinedRaw = null;
-    cachedJoinedRecords = EMPTY_JOINED_RECORDS;
-    return cachedJoinedRecords;
-  }
-}
-
-function writeStoredJoinedEvents(records: JoinedEventRecord[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    const serialized = JSON.stringify(records);
-    window.localStorage.setItem(JOINED_EVENTS_STORAGE_KEY, serialized);
-    cachedJoinedRaw = serialized;
-    cachedJoinedRecords = records;
-    window.dispatchEvent(new Event(JOINED_EVENTS_CHANGE_EVENT));
-  } catch {
-    // Ignore storage errors in restricted browsing modes.
-  }
-}
-
-export function subscribeToJoinedEvents(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const handleStorage = (event: StorageEvent) => {
-    if (!event.key || event.key === JOINED_EVENTS_STORAGE_KEY) {
-      callback();
-    }
-  };
-  window.addEventListener("storage", handleStorage);
-  window.addEventListener(JOINED_EVENTS_CHANGE_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", handleStorage);
-    window.removeEventListener(JOINED_EVENTS_CHANGE_EVENT, callback);
-  };
-}
-
-export function getJoinedEventsSnapshot(): JoinedEventRecord[] {
-  return readStoredJoinedEvents();
 }
 
 export function findEventById(
@@ -315,174 +312,266 @@ export function findEventById(
   return events.find((item) => item.id === eventId) ?? null;
 }
 
-export function findUserJoinRecord(
-  records: readonly JoinedEventRecord[],
-  eventId: string,
-  userEmail?: string | null,
-): JoinedEventRecord | null {
-  const normalized = userEmail?.trim().toLowerCase();
-  if (!normalized) return null;
-  return (
-    records.find(
-      (record) =>
-        record.eventId === eventId &&
-        record.userEmail.trim().toLowerCase() === normalized,
-    ) ?? null
-  );
+// ---------------------------------------------------------------------------
+// Joined Events & Event Participants Store (MongoDB-backed)
+// ---------------------------------------------------------------------------
+
+export function subscribeToJoinedEvents(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(JOINED_EVENTS_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener(JOINED_EVENTS_CHANGE_EVENT, callback);
+  };
 }
 
-export function filterJoinRecordsByEvent(
-  records: readonly JoinedEventRecord[],
-  eventId: string,
-): JoinedEventRecord[] {
-  return records
-    .filter((record) => record.eventId === eventId)
-    .sort(
-      (a, b) =>
-        new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime(),
-    );
-}
-
-export function filterJoinedEventsByUser(
-  events: readonly CommunityEvent[],
-  records: readonly JoinedEventRecord[],
+export function getUserJoinedItemsSnapshot(
   userEmail?: string | null,
 ): JoinedEventItem[] {
-  const normalized = userEmail?.trim().toLowerCase();
-  if (!normalized) return [];
-
-  const eventsById = new Map<string, CommunityEvent>();
-  for (const item of events) {
-    eventsById.set(item.id, item);
-  }
-
-  const matched: JoinedEventItem[] = [];
-  for (const record of records) {
-    if (record.userEmail.trim().toLowerCase() !== normalized) continue;
-    const event = eventsById.get(record.eventId);
-    if (!event) continue;
-    matched.push({ record, event });
-  }
-
-  // Default order: soonest event date first.
-  return matched.sort(
-    (a, b) =>
-      new Date(a.event.eventDate).getTime() -
-      new Date(b.event.eventDate).getTime(),
-  );
+  const normalized = normalizeEmail(userEmail);
+  if (!normalized) return EMPTY_JOINED_ITEMS;
+  return userJoinedCache.get(normalized) ?? EMPTY_JOINED_ITEMS;
 }
 
-export function joinLocalEvent(
-  input: JoinEventInput,
-):
-  | { ok: true; record: JoinedEventRecord; event: CommunityEvent }
-  | { ok: false; error: string } {
-  const normalizedEmail = input.userEmail.trim().toLowerCase();
-  if (!normalizedEmail) {
-    return { ok: false, error: "Please sign in to join this event." };
-  }
-
-  const targetIndex = cachedEvents.findIndex(
-    (item) => item.id === input.eventId,
-  );
-  if (targetIndex === -1) {
-    return { ok: false, error: "This event could not be found." };
-  }
-
-  const targetEvent = cachedEvents[targetIndex];
-  const todayStart = startOfDay(new Date());
-  if (isBefore(startOfDay(new Date(targetEvent.eventDate)), todayStart)) {
-    return {
-      ok: false,
-      error: "Registration is closed because this event has already passed.",
-    };
-  }
-
-  const joins = readStoredJoinedEvents();
-  const alreadyJoined = findUserJoinRecord(
-    joins,
-    input.eventId,
-    normalizedEmail,
-  );
-  if (alreadyJoined) {
-    return { ok: false, error: "You have already joined this event." };
-  }
-
-  const newRecord: JoinedEventRecord = {
-    id: `join-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    eventId: input.eventId,
-    userEmail: normalizedEmail,
-    userName: input.userName.trim() || "Community Volunteer",
-    userPhotoURL: input.userPhotoURL,
-    role: input.role ?? "Volunteer",
-    joinedAt: new Date().toISOString(),
-  };
-
-  const updatedEvent: CommunityEvent = {
-    ...targetEvent,
-    participantsCount: targetEvent.participantsCount + 1,
-  };
-
-  const nextEvents = [...cachedEvents];
-  nextEvents[targetIndex] = updatedEvent;
-
-  writeStoredJoinedEvents([newRecord, ...joins]);
-  setEventsState(nextEvents);
-
-  return { ok: true, record: newRecord, event: updatedEvent };
+export function getUserJoinedStatusSnapshot(
+  userEmail?: string | null,
+): EventsStoreStatus {
+  const normalized = normalizeEmail(userEmail);
+  if (!normalized) return "ready";
+  return userJoinedStatus.get(normalized) ?? "idle";
 }
 
-export function leaveLocalEvent(
+export function getEventParticipantsSnapshot(
+  eventId: string,
+): JoinedEventRecord[] {
+  const trimmed = eventId.trim();
+  if (!trimmed) return EMPTY_JOINED_RECORDS;
+  return eventParticipantsCache.get(trimmed) ?? EMPTY_JOINED_RECORDS;
+}
+
+export function getEventParticipantsStatusSnapshot(
+  eventId: string,
+): EventsStoreStatus {
+  const trimmed = eventId.trim();
+  if (!trimmed) return "ready";
+  return eventParticipantsStatus.get(trimmed) ?? "idle";
+}
+
+export async function refreshUserJoinedEvents(
+  userEmail?: string | null,
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  cleanupLegacyLocalStorage();
+
+  const normalized = normalizeEmail(userEmail);
+  if (!normalized) return;
+
+  const currentStatus = userJoinedStatus.get(normalized) ?? "idle";
+  if (currentStatus === "idle") {
+    userJoinedStatus.set(normalized, "loading");
+    notifyJoinedEventsChanged();
+  }
+
+  try {
+    const items = await fetchRemoteJoinedEvents(normalized);
+    userJoinedCache.set(normalized, sortJoinedItemsByDate(items));
+    userJoinedStatus.set(normalized, "ready");
+    notifyJoinedEventsChanged();
+  } catch {
+    userJoinedStatus.set(normalized, "error");
+    notifyJoinedEventsChanged();
+  }
+}
+
+export function ensureUserJoinedEventsSynced(
+  userEmail?: string | null,
+): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  cleanupLegacyLocalStorage();
+
+  const normalized = normalizeEmail(userEmail);
+  if (!normalized) return Promise.resolve();
+
+  if (userJoinedStatus.get(normalized) === "ready") {
+    return Promise.resolve();
+  }
+
+  let promise = userJoinedSyncPromises.get(normalized);
+  if (!promise) {
+    promise = refreshUserJoinedEvents(normalized).finally(() => {
+      userJoinedSyncPromises.delete(normalized);
+    });
+    userJoinedSyncPromises.set(normalized, promise);
+  }
+  return promise;
+}
+
+export async function refreshEventParticipants(
+  eventId: string,
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  cleanupLegacyLocalStorage();
+
+  const trimmed = eventId.trim();
+  if (!trimmed) return;
+
+  const currentStatus = eventParticipantsStatus.get(trimmed) ?? "idle";
+  if (currentStatus === "idle") {
+    eventParticipantsStatus.set(trimmed, "loading");
+    notifyJoinedEventsChanged();
+  }
+
+  try {
+    const participants = await fetchRemoteEventParticipants(trimmed);
+    eventParticipantsCache.set(trimmed, sortParticipantsByJoinedAt(participants));
+    eventParticipantsStatus.set(trimmed, "ready");
+    notifyJoinedEventsChanged();
+  } catch {
+    eventParticipantsStatus.set(trimmed, "error");
+    notifyJoinedEventsChanged();
+  }
+}
+
+export function ensureEventParticipantsSynced(eventId: string): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  cleanupLegacyLocalStorage();
+
+  const trimmed = eventId.trim();
+  if (!trimmed) return Promise.resolve();
+
+  if (eventParticipantsStatus.get(trimmed) === "ready") {
+    return Promise.resolve();
+  }
+
+  let promise = eventParticipantsSyncPromises.get(trimmed);
+  if (!promise) {
+    promise = refreshEventParticipants(trimmed).finally(() => {
+      eventParticipantsSyncPromises.delete(trimmed);
+    });
+    eventParticipantsSyncPromises.set(trimmed, promise);
+  }
+  return promise;
+}
+
+export function recordSyncedJoin(
+  record: JoinedEventRecord,
+  updatedEvent: CommunityEvent,
+): void {
+  if (typeof window === "undefined") return;
+  cleanupLegacyLocalStorage();
+
+  // 1. Update event's authoritative participantsCount in events cache.
+  const existingIndex = cachedEvents.findIndex(
+    (item) => item.id === updatedEvent.id,
+  );
+  if (existingIndex >= 0) {
+    setEventsState(
+      cachedEvents.map((item, idx) =>
+        idx === existingIndex ? updatedEvent : item,
+      ),
+    );
+  } else {
+    setEventsState([updatedEvent, ...cachedEvents], storeStatus === "idle" ? "ready" : storeStatus);
+  }
+
+  // 2. Update user's joined events cache.
+  const normalizedEmail = normalizeEmail(record.userEmail);
+  if (normalizedEmail) {
+    const existingItems = userJoinedCache.get(normalizedEmail) ?? EMPTY_JOINED_ITEMS;
+    const withoutDup = existingItems.filter(
+      (entry) => entry.event.id !== updatedEvent.id,
+    );
+    userJoinedCache.set(
+      normalizedEmail,
+      sortJoinedItemsByDate([{ record, event: updatedEvent }, ...withoutDup]),
+    );
+    userJoinedStatus.set(normalizedEmail, "ready");
+  }
+
+  // 3. Update event's participants roster cache.
+  const existingRoster =
+    eventParticipantsCache.get(record.eventId) ?? EMPTY_JOINED_RECORDS;
+  const rosterWithoutDup = existingRoster.filter(
+    (entry) => normalizeEmail(entry.userEmail) !== normalizedEmail,
+  );
+  eventParticipantsCache.set(
+    record.eventId,
+    sortParticipantsByJoinedAt([record, ...rosterWithoutDup]),
+  );
+  eventParticipantsStatus.set(record.eventId, "ready");
+
+  notifyJoinedEventsChanged();
+  notifyEventsMutated();
+}
+
+export function removeSyncedJoin(
   eventId: string,
   userEmail: string,
-): { ok: true; event: CommunityEvent } | { ok: false; error: string } {
-  const normalizedEmail = userEmail.trim().toLowerCase();
-  if (!normalizedEmail) {
-    return { ok: false, error: "Please sign in to update your participation." };
+  updatedEvent?: CommunityEvent | null,
+  participantsCount?: number,
+): void {
+  if (typeof window === "undefined") return;
+  cleanupLegacyLocalStorage();
+
+  const normalizedEmail = normalizeEmail(userEmail);
+
+  // 1. Update event's participantsCount in events cache.
+  const existingIndex = cachedEvents.findIndex((item) => item.id === eventId);
+  if (existingIndex >= 0) {
+    const target = cachedEvents[existingIndex];
+    const nextEvent: CommunityEvent = updatedEvent ?? {
+      ...target,
+      participantsCount:
+        typeof participantsCount === "number"
+          ? Math.max(0, participantsCount)
+          : Math.max(0, target.participantsCount - 1),
+    };
+    setEventsState(
+      cachedEvents.map((item, idx) => (idx === existingIndex ? nextEvent : item)),
+    );
   }
 
-  const joins = readStoredJoinedEvents();
-  const existingRecord = findUserJoinRecord(joins, eventId, normalizedEmail);
-  if (!existingRecord) {
-    return { ok: false, error: "You have not joined this event." };
+  // 2. Remove from user's joined events cache.
+  if (normalizedEmail) {
+    const existingItems = userJoinedCache.get(normalizedEmail) ?? EMPTY_JOINED_ITEMS;
+    const nextItems = existingItems.filter(
+      (entry) => entry.event.id !== eventId,
+    );
+    userJoinedCache.set(
+      normalizedEmail,
+      nextItems.length > 0 ? nextItems : EMPTY_JOINED_ITEMS,
+    );
   }
 
-  const targetIndex = cachedEvents.findIndex((item) => item.id === eventId);
-  if (targetIndex === -1) {
-    return { ok: false, error: "This event could not be found." };
+  // 3. Remove from event's participants roster cache.
+  const existingRoster = eventParticipantsCache.get(eventId);
+  if (existingRoster) {
+    const nextRoster = existingRoster.filter(
+      (entry) => normalizeEmail(entry.userEmail) !== normalizedEmail,
+    );
+    eventParticipantsCache.set(
+      eventId,
+      nextRoster.length > 0 ? nextRoster : EMPTY_JOINED_RECORDS,
+    );
   }
 
-  const targetEvent = cachedEvents[targetIndex];
-  const updatedEvent: CommunityEvent = {
-    ...targetEvent,
-    participantsCount: Math.max(0, targetEvent.participantsCount - 1),
-  };
-
-  const nextEvents = [...cachedEvents];
-  nextEvents[targetIndex] = updatedEvent;
-
-  writeStoredJoinedEvents(
-    joins.filter((record) => record.id !== existingRecord.id),
-  );
-  setEventsState(nextEvents);
-
-  return { ok: true, event: updatedEvent };
+  notifyJoinedEventsChanged();
+  notifyEventsMutated();
 }
 
 /**
  * Syncs updated profile name/photo across in-memory created events
- * and locally tracked joined participation records for the signed-in user.
+ * and cached joined participation records for the signed-in user.
  */
 export function syncUserProfileInEventsStore(
   userEmail: string,
   profile: { name: string; photoURL: string },
 ): void {
-  const normalized = userEmail.trim().toLowerCase();
+  const normalized = normalizeEmail(userEmail);
   if (!normalized) return;
 
   let eventsChanged = false;
   const nextEvents = cachedEvents.map((item) => {
-    if (item.creatorEmail.trim().toLowerCase() !== normalized) return item;
+    if (normalizeEmail(item.creatorEmail) !== normalized) return item;
     if (
       item.creatorName === profile.name &&
       item.creatorPhotoURL === profile.photoURL
@@ -500,24 +589,37 @@ export function syncUserProfileInEventsStore(
     setEventsState(nextEvents);
   }
 
-  const joins = readStoredJoinedEvents();
   let joinsChanged = false;
-  const nextJoins = joins.map((record) => {
-    if (record.userEmail.trim().toLowerCase() !== normalized) return record;
-    if (
-      record.userName === profile.name &&
-      record.userPhotoURL === profile.photoURL
-    ) {
-      return record;
-    }
+  const userItems = userJoinedCache.get(normalized);
+  if (userItems && userItems.length > 0) {
+    const nextItems = userItems.map((entry) => ({
+      ...entry,
+      record: {
+        ...entry.record,
+        userName: profile.name,
+        userPhotoURL: profile.photoURL,
+      },
+    }));
+    userJoinedCache.set(normalized, nextItems);
     joinsChanged = true;
-    return {
-      ...record,
-      userName: profile.name,
-      userPhotoURL: profile.photoURL,
-    };
-  });
+  }
+
+  for (const [evId, roster] of eventParticipantsCache.entries()) {
+    if (!roster.some((r) => normalizeEmail(r.userEmail) === normalized)) {
+      continue;
+    }
+    eventParticipantsCache.set(
+      evId,
+      roster.map((r) =>
+        normalizeEmail(r.userEmail) === normalized
+          ? { ...r, userName: profile.name, userPhotoURL: profile.photoURL }
+          : r,
+      ),
+    );
+    joinsChanged = true;
+  }
+
   if (joinsChanged) {
-    writeStoredJoinedEvents(nextJoins);
+    notifyJoinedEventsChanged();
   }
 }

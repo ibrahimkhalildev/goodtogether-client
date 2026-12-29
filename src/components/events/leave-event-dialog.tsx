@@ -14,7 +14,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "@/components/ui/toast";
-import { leaveLocalEvent } from "@/lib/services/events-store";
+import { leaveRemoteEvent } from "@/lib/services/events-api";
+import {
+  refreshUserJoinedEvents,
+  removeSyncedJoin,
+} from "@/lib/services/events-store";
 import type { JoinedEventItem } from "@/types/event";
 
 interface LeaveEventDialogProps {
@@ -30,23 +34,38 @@ export function LeaveEventDialog({
 }: LeaveEventDialogProps) {
   const [isLeaving, setIsLeaving] = React.useState(false);
 
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    if (isLeaving) return;
+    onOpenChange(nextOpen);
+  };
+
   const handleConfirmLeave = async () => {
     if (!item || isLeaving) return;
     setIsLeaving(true);
 
     try {
-      // Frontend local update until Express + MongoDB + JWT DELETE /events/:id/join is connected.
-      await new Promise((resolve) => setTimeout(resolve, 280));
-
-      const result = leaveLocalEvent(item.event.id, userEmail);
+      const result = await leaveRemoteEvent(item.event.id, userEmail);
       if (!result.ok) {
         toast.add({
           title: "Could not leave event",
-          description: result.error,
+          description: result.message,
           type: "error",
         });
+
+        if (result.status === 404) {
+          removeSyncedJoin(item.event.id, userEmail);
+          void refreshUserJoinedEvents(userEmail);
+          onOpenChange(false);
+        }
         return;
       }
+
+      removeSyncedJoin(
+        item.event.id,
+        userEmail,
+        result.event,
+        result.participantsCount,
+      );
 
       toast.add({
         title: "Participation cancelled",
@@ -60,7 +79,7 @@ export function LeaveEventDialog({
   };
 
   return (
-    <AlertDialog open={Boolean(item)} onOpenChange={onOpenChange}>
+    <AlertDialog open={Boolean(item)} onOpenChange={handleDialogOpenChange}>
       <AlertDialogContent className="rounded-2xl p-6 sm:max-w-md">
         <AlertDialogHeader>
           <AlertDialogMedia className="rounded-xl bg-destructive/12 text-destructive">

@@ -3,23 +3,29 @@
 import * as React from "react";
 import {
   ensureBackendEventsSynced,
-  filterJoinRecordsByEvent,
+  ensureEventParticipantsSynced,
+  ensureUserJoinedEventsSynced,
   filterUpcomingEvents,
   findEventById,
-  findUserJoinRecord,
   getAllEventsSnapshot,
+  getEventParticipantsSnapshot,
   getEventsStatusSnapshot,
-  getJoinedEventsSnapshot,
+  getUserJoinedItemsSnapshot,
   subscribeToEvents,
   subscribeToJoinedEvents,
   syncSingleRemoteEvent,
   type EventsStoreStatus,
 } from "@/lib/services/events-store";
-import type { CommunityEvent, JoinedEventRecord } from "@/types/event";
+import type {
+  CommunityEvent,
+  JoinedEventItem,
+  JoinedEventRecord,
+} from "@/types/event";
 
 const emptySubscribe = () => () => {};
 const EMPTY_EVENTS: CommunityEvent[] = [];
 const EMPTY_JOINS: JoinedEventRecord[] = [];
+const EMPTY_JOINED_ITEMS: JoinedEventItem[] = [];
 const EMPTY_ID_SET = new Set<string>();
 const INITIAL_STATUS: EventsStoreStatus = "idle";
 
@@ -39,10 +45,15 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     getEventsStatusSnapshot,
     () => INITIAL_STATUS,
   );
-  const allJoins = React.useSyncExternalStore(
+  const eventParticipants = React.useSyncExternalStore(
     subscribeToJoinedEvents,
-    getJoinedEventsSnapshot,
+    () => getEventParticipantsSnapshot(eventId),
     () => EMPTY_JOINS,
+  );
+  const userJoinedItems = React.useSyncExternalStore(
+    subscribeToJoinedEvents,
+    () => getUserJoinedItemsSnapshot(userEmail),
+    () => EMPTY_JOINED_ITEMS,
   );
 
   const event = React.useMemo(
@@ -58,6 +69,16 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
   }, []);
 
   React.useEffect(() => {
+    if (!hydrated || !eventId) return;
+    void ensureEventParticipantsSynced(eventId);
+  }, [hydrated, eventId]);
+
+  React.useEffect(() => {
+    if (!hydrated || !userEmail) return;
+    void ensureUserJoinedEventsSynced(userEmail);
+  }, [hydrated, userEmail]);
+
+  React.useEffect(() => {
     if (!needsRemoteLookup) return;
     let cancelled = false;
     void syncSingleRemoteEvent(eventId).finally(() => {
@@ -70,16 +91,20 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     };
   }, [needsRemoteLookup, eventId]);
 
-  const joinRecord = React.useMemo(
-    () =>
-      hydrated ? findUserJoinRecord(allJoins, eventId, userEmail) : null,
-    [hydrated, allJoins, eventId, userEmail],
-  );
+  const joinRecord = React.useMemo(() => {
+    const normalized = userEmail?.trim().toLowerCase();
+    if (!hydrated || !normalized) return null;
 
-  const eventParticipants = React.useMemo(
-    () => (hydrated ? filterJoinRecordsByEvent(allJoins, eventId) : EMPTY_JOINS),
-    [hydrated, allJoins, eventId],
-  );
+    const fromRoster = eventParticipants.find(
+      (record) => record.userEmail.trim().toLowerCase() === normalized,
+    );
+    if (fromRoster) return fromRoster;
+
+    const fromUserJoined = userJoinedItems.find(
+      (item) => item.event.id === eventId,
+    );
+    return fromUserJoined?.record ?? null;
+  }, [hydrated, userEmail, eventParticipants, userJoinedItems, eventId]);
 
   const relatedEvents = React.useMemo(() => {
     if (!hydrated || !event) return EMPTY_EVENTS;
@@ -103,7 +128,7 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     relatedEvents,
     isJoined: Boolean(joinRecord),
     joinRecord,
-    eventParticipants,
+    eventParticipants: hydrated ? eventParticipants : EMPTY_JOINS,
     isLoading: !hydrated || isWaitingForList || needsRemoteLookup,
   };
 }
@@ -114,21 +139,25 @@ export function useJoinedEventIds(userEmail?: string | null): Set<string> {
     () => true,
     () => false,
   );
-  const allJoins = React.useSyncExternalStore(
+  const userJoinedItems = React.useSyncExternalStore(
     subscribeToJoinedEvents,
-    getJoinedEventsSnapshot,
-    () => EMPTY_JOINS,
+    () => getUserJoinedItemsSnapshot(userEmail),
+    () => EMPTY_JOINED_ITEMS,
   );
 
+  React.useEffect(() => {
+    if (!hydrated || !userEmail) return;
+    void ensureUserJoinedEventsSynced(userEmail);
+  }, [hydrated, userEmail]);
+
   return React.useMemo(() => {
-    const normalized = userEmail?.trim().toLowerCase();
-    if (!hydrated || !normalized) return EMPTY_ID_SET;
+    if (!hydrated || !userEmail || userJoinedItems.length === 0) {
+      return EMPTY_ID_SET;
+    }
     const ids = new Set<string>();
-    for (const record of allJoins) {
-      if (record.userEmail.trim().toLowerCase() === normalized) {
-        ids.add(record.eventId);
-      }
+    for (const item of userJoinedItems) {
+      ids.add(item.event.id);
     }
     return ids;
-  }, [hydrated, allJoins, userEmail]);
+  }, [hydrated, userEmail, userJoinedItems]);
 }

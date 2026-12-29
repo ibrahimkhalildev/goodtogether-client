@@ -62,6 +62,7 @@ export const FOOTER_CAUSE_ITEMS: readonly NavItem[] = [
   { label: "Plantation", href: "/upcoming-events?type=Plantation" },
   { label: "Food Drive", href: "/upcoming-events?type=Food%20Drive" },
   { label: "Education", href: "/upcoming-events?type=Education" },
+  { label: "Healthcare", href: "/upcoming-events?type=Healthcare" },
 ];
 
 export const FOOTER_CONTACT_INFO = {

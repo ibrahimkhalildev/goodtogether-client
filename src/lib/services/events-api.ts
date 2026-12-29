@@ -2,11 +2,20 @@ import { EVENT_TYPES, type EventType } from "@/config/events";
 import type {
   CommunityEvent,
   CreateEventInput,
+  JoinedEventItem,
+  JoinedEventRecord,
+  JoinEventInput,
+  JoinParticipationRole,
   UpdateEventInput,
 } from "@/types/event";
 
 const DEFAULT_API_BASE_URL = "https://goodtogether-server.vercel.app";
 const VALID_EVENT_TYPES = new Set<string>(EVENT_TYPES);
+const VALID_JOIN_ROLES = new Set<JoinParticipationRole>([
+  "Volunteer",
+  "Donor",
+  "Support",
+]);
 
 export function getEventsApiBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -345,9 +354,37 @@ export async function deleteRemoteEvent(
   }
 }
 
-export async function fetchRemoteEvents(): Promise<CommunityEvent[]> {
-  const endpoint = `${getEventsApiBaseUrl()}/events`;
-  const response = await fetch(endpoint, { cache: "no-store" });
+export interface FetchRemoteEventsOptions {
+  upcoming?: boolean;
+  limit?: number;
+  eventType?: string;
+  sort?: "date_asc" | "date_desc" | "newest";
+  signal?: AbortSignal;
+}
+
+export async function fetchRemoteEvents(
+  options?: FetchRemoteEventsOptions,
+): Promise<CommunityEvent[]> {
+  const params = new URLSearchParams();
+  if (options?.upcoming) {
+    params.set("upcoming", "true");
+  }
+  if (typeof options?.limit === "number" && options.limit > 0) {
+    params.set("limit", String(Math.floor(options.limit)));
+  }
+  if (options?.eventType && options.eventType.toLowerCase() !== "all") {
+    params.set("eventType", options.eventType);
+  }
+  if (options?.sort && options.sort !== "date_asc") {
+    params.set("sort", options.sort);
+  }
+
+  const queryString = params.toString();
+  const endpoint = `${getEventsApiBaseUrl()}/events${queryString ? `?${queryString}` : ""}`;
+  const response = await fetch(endpoint, {
+    cache: "no-store",
+    signal: options?.signal,
+  });
   if (!response.ok) {
     throw new Error(`Failed to fetch events (HTTP ${response.status})`);
   }
@@ -390,4 +427,327 @@ export async function fetchRemoteEventById(
 
   const raw = payload?.event ?? payload?.data ?? payload;
   return normalizeBackendEvent(raw);
+}
+
+// ---------------------------------------------------------------------------
+// Join Event & Volunteer Roster API (MongoDB: joined_events)
+// ---------------------------------------------------------------------------
+
+interface RawBackendJoinRecord {
+  _id?: string;
+  id?: string;
+  eventId?: string;
+  event?: RawBackendEvent | null;
+  eventTitle?: string;
+  eventType?: string;
+  eventDate?: string;
+  eventLocation?: string;
+  eventThumbnailUrl?: string;
+  userEmail?: string;
+  userName?: string;
+  userPhotoURL?: string | null;
+  userPhoto?: string | null;
+  role?: string;
+  joinedAt?: string;
+}
+
+function normalizeJoinRole(raw?: string): JoinParticipationRole {
+  if (raw && VALID_JOIN_ROLES.has(raw as JoinParticipationRole)) {
+    return raw as JoinParticipationRole;
+  }
+  return "Volunteer";
+}
+
+function normalizeBackendJoinRecord(
+  raw: RawBackendJoinRecord,
+  fallback?: Partial<JoinEventInput>,
+): JoinedEventRecord | null {
+  const id = String(raw.id ?? raw._id ?? "").trim();
+  const eventId = String(raw.eventId ?? fallback?.eventId ?? "").trim();
+  const userEmail = String(raw.userEmail ?? fallback?.userEmail ?? "")
+    .trim()
+    .toLowerCase();
+
+  if (!id || !eventId || !userEmail) {
+    return null;
+  }
+
+  return {
+    id,
+    eventId,
+    userEmail,
+    userName:
+      String(raw.userName ?? fallback?.userName ?? "").trim() ||
+      fallbackOrganizerName(userEmail),
+    userPhotoURL: String(
+      raw.userPhotoURL ?? raw.userPhoto ?? fallback?.userPhotoURL ?? "",
+    ).trim(),
+    role: normalizeJoinRole(raw.role ?? fallback?.role),
+    joinedAt: raw.joinedAt || new Date().toISOString(),
+  };
+}
+
+function normalizeBackendJoinedItem(
+  raw: RawBackendJoinRecord,
+): JoinedEventItem | null {
+  const record = normalizeBackendJoinRecord(raw);
+  if (!record) return null;
+
+  const rawEvent: RawBackendEvent = raw.event
+    ? {
+        ...raw.event,
+        id: raw.event.id ?? raw.event._id ?? record.eventId,
+      }
+    : {
+        id: record.eventId,
+        title: raw.eventTitle,
+        eventType: raw.eventType,
+        eventDate: raw.eventDate,
+        location: raw.eventLocation,
+        thumbnailUrl: raw.eventThumbnailUrl,
+      };
+
+  const event = normalizeBackendEvent(rawEvent);
+  if (!event) return null;
+
+  return { record, event };
+}
+
+export interface JoinRemoteEventFailure {
+  ok: false;
+  message: string;
+  status?: number;
+}
+
+export interface JoinRemoteEventSuccess {
+  ok: true;
+  record: JoinedEventRecord;
+  event: CommunityEvent;
+}
+
+export type JoinRemoteEventResult =
+  | JoinRemoteEventSuccess
+  | JoinRemoteEventFailure;
+
+export async function joinRemoteEvent(
+  input: JoinEventInput,
+  existingEventFallback?: CommunityEvent,
+): Promise<JoinRemoteEventResult> {
+  const endpoint = `${getEventsApiBaseUrl()}/events/${encodeURIComponent(input.eventId)}/join`;
+  const normalizedEmail = input.userEmail.trim().toLowerCase();
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        userEmail: normalizedEmail,
+        userName: input.userName.trim() || "Community Volunteer",
+        userPhotoURL: input.userPhotoURL,
+        role: input.role ?? "Volunteer",
+      }),
+    });
+
+    const payload = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      message?: string;
+      insertedId?: string;
+      join?: RawBackendJoinRecord;
+      event?: RawBackendEvent;
+    } | null;
+
+    if (!response.ok || payload?.success === false) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          payload?.message ||
+          `Could not join event (HTTP ${response.status}). Please try again.`,
+      };
+    }
+
+    const rawJoin: RawBackendJoinRecord = payload?.join ?? {
+      id: payload?.insertedId ?? `join-${input.eventId}-${normalizedEmail}`,
+      eventId: input.eventId,
+      userEmail: normalizedEmail,
+      userName: input.userName,
+      userPhotoURL: input.userPhotoURL,
+      role: input.role ?? "Volunteer",
+      joinedAt: new Date().toISOString(),
+    };
+
+    const record = normalizeBackendJoinRecord(rawJoin, input);
+    const event = payload?.event
+      ? normalizeBackendEvent(payload.event, existingEventFallback)
+      : existingEventFallback
+        ? {
+            ...existingEventFallback,
+            participantsCount: existingEventFallback.participantsCount + 1,
+          }
+        : null;
+
+    if (!record || !event) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          "You joined the event, but the server returned an unexpected response.",
+      };
+    }
+
+    return { ok: true, record, event };
+  } catch {
+    return {
+      ok: false,
+      message:
+        "Unable to reach the GoodTogether server right now. Check your connection and try again.",
+    };
+  }
+}
+
+export interface LeaveRemoteEventFailure {
+  ok: false;
+  message: string;
+  status?: number;
+}
+
+export interface LeaveRemoteEventSuccess {
+  ok: true;
+  participantsCount: number;
+  event: CommunityEvent | null;
+}
+
+export type LeaveRemoteEventResult =
+  | LeaveRemoteEventSuccess
+  | LeaveRemoteEventFailure;
+
+export async function leaveRemoteEvent(
+  eventId: string,
+  userEmail: string,
+): Promise<LeaveRemoteEventResult> {
+  const normalizedEmail = userEmail.trim().toLowerCase();
+  const query = normalizedEmail
+    ? `?userEmail=${encodeURIComponent(normalizedEmail)}`
+    : "";
+  const endpoint = `${getEventsApiBaseUrl()}/events/${encodeURIComponent(eventId)}/join${query}`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: normalizedEmail
+        ? JSON.stringify({ userEmail: normalizedEmail })
+        : undefined,
+    });
+
+    const payload = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      message?: string;
+      participantsCount?: number;
+      event?: RawBackendEvent | null;
+    } | null;
+
+    if (!response.ok || payload?.success === false) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          payload?.message ||
+          `Could not cancel participation (HTTP ${response.status}). Please try again.`,
+      };
+    }
+
+    const event = payload?.event ? normalizeBackendEvent(payload.event) : null;
+    const participantsCount =
+      typeof payload?.participantsCount === "number" &&
+      Number.isFinite(payload.participantsCount)
+        ? Math.max(0, payload.participantsCount)
+        : (event?.participantsCount ?? 0);
+
+    return {
+      ok: true,
+      participantsCount,
+      event,
+    };
+  } catch {
+    return {
+      ok: false,
+      message:
+        "Unable to reach the GoodTogether server right now. Check your connection and try again.",
+    };
+  }
+}
+
+export async function fetchRemoteJoinedEvents(
+  userEmail: string,
+  signal?: AbortSignal,
+): Promise<JoinedEventItem[]> {
+  const normalizedEmail = userEmail.trim().toLowerCase();
+  if (!normalizedEmail) return [];
+
+  const endpoint = `${getEventsApiBaseUrl()}/joined-events?userEmail=${encodeURIComponent(normalizedEmail)}`;
+  const response = await fetch(endpoint, { cache: "no-store", signal });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch joined events (HTTP ${response.status})`);
+  }
+
+  const payload = (await response.json()) as {
+    joinedEvents?: RawBackendJoinRecord[];
+    data?: RawBackendJoinRecord[];
+  } | RawBackendJoinRecord[];
+
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.joinedEvents)
+      ? payload.joinedEvents
+      : Array.isArray(payload?.data)
+        ? payload.data
+        : [];
+
+  const items: JoinedEventItem[] = [];
+  for (const raw of list) {
+    const parsed = normalizeBackendJoinedItem(raw);
+    if (parsed) items.push(parsed);
+  }
+  return items;
+}
+
+export async function fetchRemoteEventParticipants(
+  eventId: string,
+  signal?: AbortSignal,
+): Promise<JoinedEventRecord[]> {
+  if (!eventId.trim()) return [];
+
+  const endpoint = `${getEventsApiBaseUrl()}/events/${encodeURIComponent(eventId)}/participants`;
+  const response = await fetch(endpoint, { cache: "no-store", signal });
+  if (response.status === 404) return [];
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch event participants (HTTP ${response.status})`,
+    );
+  }
+
+  const payload = (await response.json()) as {
+    participants?: RawBackendJoinRecord[];
+    data?: RawBackendJoinRecord[];
+  } | RawBackendJoinRecord[];
+
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.participants)
+      ? payload.participants
+      : Array.isArray(payload?.data)
+        ? payload.data
+        : [];
+
+  const records: JoinedEventRecord[] = [];
+  for (const raw of list) {
+    const parsed = normalizeBackendJoinRecord(raw, { eventId });
+    if (parsed) records.push(parsed);
+  }
+  return records;
 }
