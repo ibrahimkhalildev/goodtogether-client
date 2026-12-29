@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  ensureBackendEventsSynced,
   filterJoinRecordsByEvent,
   filterUpcomingEvents,
   findEventById,
@@ -10,6 +11,7 @@ import {
   getJoinedEventsSnapshot,
   subscribeToEvents,
   subscribeToJoinedEvents,
+  syncSingleRemoteEvent,
 } from "@/lib/services/events-store";
 import type { CommunityEvent, JoinedEventRecord } from "@/types/event";
 
@@ -39,6 +41,26 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     () => (hydrated ? findEventById(allEvents, eventId) : null),
     [hydrated, allEvents, eventId],
   );
+
+  const [lookedUpId, setLookedUpId] = React.useState<string | null>(null);
+  const needsRemoteLookup = hydrated && !event && lookedUpId !== eventId;
+
+  React.useEffect(() => {
+    void ensureBackendEventsSynced();
+  }, []);
+
+  React.useEffect(() => {
+    if (!needsRemoteLookup) return;
+    let cancelled = false;
+    void syncSingleRemoteEvent(eventId).finally(() => {
+      if (!cancelled) {
+        setLookedUpId(eventId);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsRemoteLookup, eventId]);
 
   const joinRecord = React.useMemo(
     () =>
@@ -71,7 +93,7 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     isJoined: Boolean(joinRecord),
     joinRecord,
     eventParticipants,
-    isLoading: !hydrated,
+    isLoading: !hydrated || needsRemoteLookup,
   };
 }
 

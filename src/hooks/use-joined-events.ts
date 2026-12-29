@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  ensureBackendEventsSynced,
   filterJoinedEventsByUser,
   getAllEventsSnapshot,
   getJoinedEventsSnapshot,
@@ -35,6 +36,10 @@ export function useJoinedEvents(userEmail?: string | null) {
     getJoinedEventsSnapshot,
     () => EMPTY_JOINS,
   );
+
+  React.useEffect(() => {
+    void ensureBackendEventsSynced();
+  }, []);
 
   const joinedEvents = React.useMemo(
     () =>

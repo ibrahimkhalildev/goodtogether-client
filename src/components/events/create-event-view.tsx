@@ -6,12 +6,16 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, HeartHandshake } from "lucide-react";
 import { ProtectedRoute } from "@/components/auth/protected-route";
 import { CreateEventSkeleton } from "@/components/events/create-event-skeleton";
-import { EventForm } from "@/components/events/event-form";
+import { EventForm, type EventFieldErrors } from "@/components/events/event-form";
 import { LiveEventPreview } from "@/components/events/live-event-preview";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "@/components/ui/toast";
-import { createLocalEvent } from "@/lib/services/events-store";
+import { createRemoteEvent } from "@/lib/services/events-api";
+import {
+  refreshBackendEvents,
+  upsertSyncedEvent,
+} from "@/lib/services/events-store";
 import type { ValidatedEventForm } from "@/lib/validators/event";
 import type { EventFormValues } from "@/types/event";
 
@@ -41,11 +45,10 @@ function CreateEventStudio() {
 
   if (!user) return null;
 
-  const handleCreateEvent = async (data: ValidatedEventForm) => {
-    // Frontend local persistence until Express + MongoDB + JWT POST /events is connected.
-    await new Promise((resolve) => setTimeout(resolve, 420));
-
-    createLocalEvent({
+  const handleCreateEvent = async (
+    data: ValidatedEventForm,
+  ): Promise<EventFieldErrors | void> => {
+    const result = await createRemoteEvent({
       title: data.title,
       description: data.description,
       eventType: data.eventType,
@@ -57,9 +60,42 @@ function CreateEventStudio() {
       creatorPhotoURL: user.photoURL,
     });
 
+    if (!result.ok) {
+      const fieldErrors: EventFieldErrors = {};
+      if (result.errors) {
+        const mappedKeys = [
+          "title",
+          "eventType",
+          "eventDate",
+          "location",
+          "thumbnailUrl",
+          "description",
+        ] as const;
+        for (const key of mappedKeys) {
+          if (result.errors[key]) {
+            fieldErrors[key] = result.errors[key];
+          }
+        }
+      }
+
+      const firstError =
+        Object.values(result.errors ?? {})[0] || result.message;
+
+      toast.add({
+        title: "Could not publish event",
+        description: firstError,
+        type: "error",
+      });
+
+      return fieldErrors;
+    }
+
+    upsertSyncedEvent(result.event);
+    void refreshBackendEvents();
+
     toast.add({
       title: "Event published!",
-      description: `"${data.title}" is now live in Upcoming Events.`,
+      description: `"${result.event.title}" is now saved and live in Upcoming Events.`,
       type: "success",
     });
 

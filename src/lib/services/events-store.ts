@@ -1,6 +1,10 @@
 import { addDays, isBefore, startOfDay, subDays } from "date-fns";
 import type { EventType } from "@/config/events";
 import { getFileUrl } from "@/lib/files";
+import {
+  fetchRemoteEventById,
+  fetchRemoteEvents,
+} from "@/lib/services/events-api";
 import type {
   CommunityEvent,
   CreateEventInput,
@@ -405,6 +409,90 @@ export function subscribeToEvents(callback: () => void): () => void {
 
 export function getAllEventsSnapshot(): CommunityEvent[] {
   return readStoredEvents();
+}
+
+let backendSyncPromise: Promise<void> | null = null;
+let hasSyncedBackend = false;
+
+export function upsertSyncedEvent(event: CommunityEvent): void {
+  if (typeof window === "undefined") return;
+  const current = readStoredEvents();
+  const existingIndex = current.findIndex((item) => item.id === event.id);
+  const next =
+    existingIndex >= 0
+      ? current.map((item, idx) => (idx === existingIndex ? event : item))
+      : [event, ...current];
+  writeStoredEvents(next);
+}
+
+function mergeRemoteEvents(remoteEvents: readonly CommunityEvent[]): void {
+  if (typeof window === "undefined" || remoteEvents.length === 0) return;
+
+  const current = readStoredEvents();
+  const currentById = new Map(current.map((item) => [item.id, item]));
+  const remoteIds = new Set<string>();
+
+  const mergedRemote: CommunityEvent[] = [];
+  for (const remote of remoteEvents) {
+    if (remoteIds.has(remote.id)) continue;
+    remoteIds.add(remote.id);
+    const localMatch = currentById.get(remote.id);
+    mergedRemote.push(
+      localMatch
+        ? {
+            ...remote,
+            participantsCount: Math.max(
+              remote.participantsCount,
+              localMatch.participantsCount,
+            ),
+          }
+        : remote,
+    );
+  }
+
+  const remainingLocal = current.filter((item) => !remoteIds.has(item.id));
+  const merged = [...mergedRemote, ...remainingLocal];
+  const serialized = JSON.stringify(merged);
+  if (serialized === cachedRaw) return;
+  writeStoredEvents(merged);
+}
+
+export async function refreshBackendEvents(): Promise<void> {
+  if (typeof window === "undefined") return;
+  try {
+    const remoteEvents = await fetchRemoteEvents();
+    hasSyncedBackend = true;
+    mergeRemoteEvents(remoteEvents);
+  } catch {
+    // Keep locally cached events if backend is temporarily unreachable.
+  }
+}
+
+export function ensureBackendEventsSynced(): Promise<void> {
+  if (typeof window === "undefined" || hasSyncedBackend) {
+    return Promise.resolve();
+  }
+  if (!backendSyncPromise) {
+    backendSyncPromise = refreshBackendEvents().finally(() => {
+      backendSyncPromise = null;
+    });
+  }
+  return backendSyncPromise;
+}
+
+export async function syncSingleRemoteEvent(
+  eventId: string,
+): Promise<CommunityEvent | null> {
+  if (typeof window === "undefined" || !eventId.trim()) return null;
+  try {
+    const remote = await fetchRemoteEventById(eventId);
+    if (remote) {
+      upsertSyncedEvent(remote);
+    }
+    return remote;
+  } catch {
+    return null;
+  }
 }
 
 export function filterUpcomingEvents(

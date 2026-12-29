@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  ensureBackendEventsSynced,
   filterEventsByCreator,
   getAllEventsSnapshot,
   subscribeToEvents,
@@ -22,6 +23,10 @@ export function useMyEvents(creatorEmail?: string | null) {
     getAllEventsSnapshot,
     () => EMPTY_EVENTS,
   );
+
+  React.useEffect(() => {
+    void ensureBackendEventsSynced();
+  }, []);
 
   const events = React.useMemo(
     () =>

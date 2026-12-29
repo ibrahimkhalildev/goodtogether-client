@@ -45,16 +45,7 @@ import {
 } from "@/lib/validators/event";
 import type { EventFormValues } from "@/types/event";
 
-export interface EventFormProps {
-  mode?: "create" | "edit";
-  creatorEmail: string;
-  initialValues?: Partial<EventFormValues>;
-  submitLabel?: string;
-  onDraftChange?: (draft: EventFormValues) => void;
-  onSubmit: (data: ValidatedEventForm) => Promise<void> | void;
-}
-
-type EventFieldKey =
+export type EventFieldKey =
   | "title"
   | "eventType"
   | "eventDate"
@@ -62,7 +53,18 @@ type EventFieldKey =
   | "thumbnailUrl"
   | "description";
 
-type EventFieldErrors = Partial<Record<EventFieldKey, string>>;
+export type EventFieldErrors = Partial<Record<EventFieldKey, string>>;
+
+export interface EventFormProps {
+  mode?: "create" | "edit";
+  creatorEmail: string;
+  initialValues?: Partial<EventFormValues>;
+  submitLabel?: string;
+  onDraftChange?: (draft: EventFormValues) => void;
+  onSubmit: (
+    data: ValidatedEventForm,
+  ) => Promise<EventFieldErrors | void> | EventFieldErrors | void;
+}
 
 function SectionHeading({
   step,
@@ -202,11 +204,33 @@ export function EventForm({
       return;
     }
 
+    if (
+      mode === "create" &&
+      !/^https?:\/\//i.test(parsed.data.thumbnailUrl)
+    ) {
+      const msg = "A valid http(s) thumbnail image URL is required.";
+      setErrors({ thumbnailUrl: msg });
+      toast.add({
+        title: "Please review the event details",
+        description: msg,
+        type: "error",
+      });
+      return;
+    }
+
     setErrors({});
     setIsSubmitting(true);
 
     try {
-      await onSubmit(parsed.data);
+      const serverErrors = await onSubmit(parsed.data);
+      if (serverErrors && Object.keys(serverErrors).length > 0) {
+        setErrors(serverErrors);
+        return;
+      }
+
+      if (mode === "create") {
+        handleReset();
+      }
     } finally {
       setIsSubmitting(false);
     }

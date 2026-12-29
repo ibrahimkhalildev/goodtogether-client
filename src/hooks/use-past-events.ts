@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  ensureBackendEventsSynced,
   filterPastEvents,
   getAllEventsSnapshot,
   subscribeToEvents,
@@ -22,6 +23,10 @@ export function usePastEvents(limit?: number) {
     getAllEventsSnapshot,
     () => EMPTY_EVENTS,
   );
+
+  React.useEffect(() => {
+    void ensureBackendEventsSynced();
+  }, []);
 
   const events = React.useMemo(
     () => (hydrated ? filterPastEvents(allEvents, limit) : EMPTY_EVENTS),

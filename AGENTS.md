@@ -33,7 +33,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 | **Styling & Components** | Tailwind CSS `4.3.3` (`@tailwindcss/turbopack`), `shadcn/ui` (`base-nova` built on `@base-ui/react`), `lucide-react`, `next-themes`, `tw-animate-css` |
 | **Forms, Dates & Validation** | `zod` v4 (`^4.6.7`), `date-fns` v4 (`^4.4.0`), `react-day-picker` v10 (`^10.0.3`) |
 | **Typography** | `Plus Jakarta Sans` (`--font-heading`), `Geist` (`--font-sans`), `Geist Mono` (`--font-mono`) via `next/font/google` |
-| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `nextCookies()`); events & joins currently run in `localStorage` awaiting MongoDB API routes |
+| **Database / Auth Status** | **Better Auth** (`better-auth`) + **MongoDB** (`mongodb` v7 via `mongodbAdapter`) mounted at `/api/auth/[...all]` (Email/Password + optional Google OAuth + `nextCookies()`); **Events Create & Read** (`POST /events`, `GET /events`, `GET /events/:id`) connected to `NEXT_PUBLIC_API_URL` (`https://goodtogether-server.vercel.app`) with local showcase merge; edit/delete/join currently run in `localStorage` awaiting backend routes |
 
 ### Common Commands
 - `npm run dev` — Start local Next.js development server (Turbopack)
@@ -167,7 +167,8 @@ goodtogether-client/
     │   │   ├── types.ts
     │   │   └── utils.ts
     │   ├── services/
-    │   │   └── events-store.ts       # Local events & joined-events store (CRUD, ownership, join/leave, seeds)
+    │   │   ├── events-api.ts         # Express backend HTTP client (POST /events, GET /events, GET /events/:id) via NEXT_PUBLIC_API_URL
+    │   │   └── events-store.ts       # Reactive events & joined-events store (syncs remote backend events + local CRUD/join/seeds)
     │   └── validators/
     │       ├── auth.ts               # loginSchema, registerSchema, password checks, safe callbackUrl helpers
     │       └── event.ts              # eventFormSchema (future-date enforcement), image URL check
@@ -195,7 +196,7 @@ goodtogether-client/
 
 ### Linked / Planned Features Not Yet Implemented
 - Interactive newsletter subscription submission in `src/components/layout/footer-newsletter.tsx`.
-- Events & joined-events backend migration: replacing `localStorage` CRUD in `events-store.ts` with MongoDB API routes protected by Better Auth server sessions (`getAuth().api.getSession`).
+- Remaining backend event mutations: migrating `PATCH /events/:id`, `DELETE /events/:id`, and `/events/:id/join` + `/joined-events` from `localStorage` once those endpoints are deployed on `goodtogether-server`.
 
 ---
 
@@ -206,8 +207,9 @@ goodtogether-client/
   - Client session state lives in `src/lib/auth-client.ts` + `src/components/providers/auth-provider.tsx` (`authClient.useSession()`).
   - Required env vars are documented in `.env.example` (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `MONGODB_URI`, optional `MONGODB_DB_NAME`, `MONGODB_TRANSACTIONS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
   - `ProtectedRoute` waits for client hydration and session resolution (`isPending === false`) before redirecting unauthenticated users to `/login?callbackUrl=<pathname>`.
-- **Events & Join Store (`src/lib/services/events-store.ts`)**
-  - Events live in `localStorage` under `goodtogether_events_v6` (seeding 12 upcoming + 6 completed Bangladesh events with 18 unique thumbnails).
+- **Events API & Store (`src/lib/services/events-api.ts` + `events-store.ts`)**
+  - `CreateEventView` publishes directly to `POST ${NEXT_PUBLIC_API_URL}/events` (default `https://goodtogether-server.vercel.app/events`), displays inline server field validation errors on `400`, and upserts the created MongoDB event into the store.
+  - Reactive hooks (`useUpcomingEvents`, `useMyEvents`, `usePastEvents`, `useJoinedEvents`, `useEventDetails`) automatically sync `GET /events` (and `GET /events/:id` for direct detail links) and merge live MongoDB events with the local showcase seeds under `goodtogether_events_v6`.
   - Joined records live in `localStorage` under `goodtogether_joined_events_v1` (`JoinedEventRecord`).
   - `updateLocalEvent` and `deleteLocalEvent` enforce creator-email ownership; deleting an event also purges orphaned join records.
   - `joinLocalEvent` blocks past-dated events and duplicate joins, records the user's participation role, and increments `participantsCount`; `leaveLocalEvent` reverses both atomically.
