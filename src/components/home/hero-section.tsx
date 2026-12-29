@@ -1,143 +1,335 @@
 "use client";
 
+import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { CalendarPlus, HeartHandshake, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  Heart,
+  HeartHandshake,
+  ShieldCheck,
+} from "lucide-react";
 import { HeroAchievements } from "@/components/home/hero-achievements";
 import { HeroSearchBar } from "@/components/home/hero-search-bar";
-import { useAuth } from "@/components/providers/auth-provider";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import type { EventType } from "@/config/events";
+import { useUpcomingEvents } from "@/hooks/use-upcoming-events";
 import { getFileUrl } from "@/lib/files";
+import { cn } from "@/lib/utils";
 
-const HERO_IMAGE_SRC = getFileUrl("image", "hero-community.jpg", "banners");
+const HERO_IMAGE_SRC = getFileUrl(
+  "image",
+  "hero-community-spotlight.jpg",
+  "banners",
+);
+
+const QUICK_CAUSES: readonly {
+  type: EventType;
+  label: string;
+}[] = [
+  { type: "Donation", label: "Donation" },
+  { type: "Cleanup", label: "Cleanup" },
+  { type: "Plantation", label: "Plantation" },
+  { type: "Food Drive", label: "Food Drive" },
+];
+
+const FALLBACK_VOLUNTEERS: readonly {
+  name: string;
+  initials: string;
+  tone: string;
+}[] = [
+  { name: "Nusrat Ahmed", initials: "NA", tone: "bg-emerald-600 text-white" },
+  { name: "Rafiq Karim", initials: "RK", tone: "bg-teal-700 text-white" },
+  { name: "Tahmina Sultana", initials: "TS", tone: "bg-brand-deep text-emerald-100" },
+  { name: "Mehedi Hasan", initials: "MH", tone: "bg-emerald-700 text-white" },
+];
+
+function getInitials(name: string): string {
+  const letters = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+  return letters || "GT";
+}
 
 export function HeroSection() {
-  const { isAuthenticated } = useAuth();
+  const router = useRouter();
+  const { events: upcomingEvents } = useUpcomingEvents();
+  const [selectedCause, setSelectedCause] =
+    React.useState<EventType>("Donation");
+
+  // Count live upcoming drives per quick-select cause
+  const causeCounts = React.useMemo(() => {
+    const counts = new Map<EventType, number>();
+    for (const item of upcomingEvents) {
+      counts.set(item.eventType, (counts.get(item.eventType) ?? 0) + 1);
+    }
+    return counts;
+  }, [upcomingEvents]);
+
+  // Surface up to 4 unique real organizers from live drives, falling back cleanly
+  const volunteerAvatars = React.useMemo(() => {
+    const seen = new Set<string>();
+    const items: {
+      key: string;
+      name: string;
+      photoURL?: string;
+      initials: string;
+      tone: string;
+    }[] = [];
+
+    for (const ev of upcomingEvents) {
+      const emailKey = ev.creatorEmail.trim().toLowerCase();
+      if (!emailKey || seen.has(emailKey)) continue;
+      seen.add(emailKey);
+      items.push({
+        key: emailKey,
+        name: ev.creatorName || "Community Organizer",
+        photoURL: ev.creatorPhotoURL || undefined,
+        initials: getInitials(ev.creatorName || "GT"),
+        tone: FALLBACK_VOLUNTEERS[items.length % FALLBACK_VOLUNTEERS.length]
+          .tone,
+      });
+      if (items.length >= 4) break;
+    }
+
+    for (const fallback of FALLBACK_VOLUNTEERS) {
+      if (items.length >= 4) break;
+      items.push({
+        key: fallback.initials,
+        name: fallback.name,
+        initials: fallback.initials,
+        tone: fallback.tone,
+      });
+    }
+
+    return items;
+  }, [upcomingEvents]);
+
+  const selectedCauseCount = causeCounts.get(selectedCause) ?? 0;
+
+  const handleQuickCauseNavigate = () => {
+    router.push(`/upcoming-events?type=${encodeURIComponent(selectedCause)}`);
+  };
 
   return (
     <section
       aria-label="Community mission hero"
       className="relative pb-8 sm:pb-12"
     >
-      {/* Hero Banner Backdrop Container */}
-      <div className="relative mx-auto max-w-[1440px] overflow-hidden bg-[#f6faf7] lg:rounded-b-[28px] dark:bg-[#0a1410]">
-        {/* Background Editorial Photo */}
+      {/* Full-Bleed 100% Width Editorial Photo Banner */}
+      <div className="relative w-full overflow-hidden bg-[#061c16]">
+        {/* Editorial Community Photograph */}
         <div className="absolute inset-0">
           <Image
             src={HERO_IMAGE_SRC}
-            alt="GoodTogether community volunteer smiling with a local child holding a warm winter sweater during a neighborhood clothing drive"
+            alt="Smiling Bangladeshi children and a community volunteer outdoors during a local GoodTogether neighborhood drive"
             fill
             preload
-            sizes="(max-width: 1440px) 100vw, 1440px"
-            className="object-cover object-[56%_22%] sm:object-[54%_20%] lg:object-[52%_18%]"
+            sizes="100vw"
+            className="object-cover object-[50%_22%] sm:object-[50%_20%]"
           />
 
-          {/* Seamless left-to-right fade for crisp typography matching reference */}
+          {/* Cinematic left-to-right dark forest-teal vignette (bright warm center) */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#f8fbf9] via-[#f8fbf9]/92 via-36% to-transparent dark:from-[#0a1410] dark:via-[#0a1410]/90 dark:via-38% dark:to-[#0a1410]/20"
+            className="absolute inset-0 bg-gradient-to-r from-[#041812]/90 via-[#06221b]/44 via-40% to-[#041812]/28"
           />
 
-          {/* Extra legibility wash for narrow mobile viewports */}
+          {/* Soft vertical vignette for top/bottom separation */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-[#f8fbf9]/88 via-[#f8fbf9]/65 to-[#f8fbf9]/30 lg:hidden dark:from-[#0a1410]/88 dark:via-[#0a1410]/70 dark:to-[#0a1410]/45"
+            className="absolute inset-0 bg-gradient-to-t from-[#041812]/72 via-transparent to-[#041812]/24"
+          />
+
+          {/* Additional dark readability wash on narrow viewports */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-[#041812]/35 lg:hidden"
           />
         </div>
 
         {/* Hero Foreground Content Grid */}
-        <div className="relative z-10 mx-auto flex min-h-[500px] max-w-7xl flex-col justify-between gap-8 px-4 pt-12 pb-20 sm:px-6 sm:pt-16 sm:pb-24 lg:min-h-[560px] lg:flex-row lg:items-center lg:px-8 lg:pt-14 lg:pb-28">
-          {/* Left: Headline, Mission Subtitle & Dual CTAs */}
-          <div className="max-w-[490px]">
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3.5 py-1 text-xs font-semibold tracking-wide text-primary backdrop-blur-xs">
-              <HeartHandshake className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>Social Development &amp; Community Service</span>
+        <div className="relative z-10 mx-auto flex min-h-[540px] max-w-7xl flex-col justify-between gap-8 px-4 pt-12 pb-24 sm:px-6 sm:pt-16 sm:pb-28 lg:min-h-[600px] lg:flex-row lg:items-center lg:px-8 lg:pt-16 lg:pb-32">
+          {/* Left Column: Mission Pill, Bold Headline, Dual CTAs & Volunteer Stack */}
+          <div className="max-w-[520px]">
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-emerald-200 uppercase backdrop-blur-md">
+              <Heart
+                className="size-3.5 shrink-0 fill-emerald-400 text-emerald-400"
+                aria-hidden="true"
+              />
+              <span>Community Social Platform</span>
             </p>
 
-            <h1 className="font-heading text-[38px] leading-[1.08] font-extrabold tracking-[-0.025em] text-brand-deep sm:text-[48px] lg:text-[54px] dark:text-emerald-50">
-              Act together
+            <h1 className="mt-5 font-heading text-[38px] leading-[1.06] font-extrabold tracking-[-0.025em] text-white sm:text-[48px] lg:text-[56px]">
+              Together, let&apos;s build
               <br />
-              for a stronger
-              <br />
-              <span className="text-primary">community</span>
+              a better{" "}
+              <span className="text-emerald-400">community</span>
             </h1>
 
-            <p className="mt-5 max-w-[440px] text-[15px] leading-[1.65] text-foreground/85 sm:text-[16px] dark:text-emerald-50/80">
-              Create, join, and track local social service events across
-              Bangladesh—from winter clothes distributions in Mirpur 10 and
-              blanket drives in Mohammadpur to neighborhood cleanups and tree
-              plantations.
+            <p className="mt-5 max-w-[465px] text-[15px] leading-[1.7] text-emerald-50/88 sm:text-[16px]">
+              We act every day to uplift local neighborhoods across Bangladesh
+              through winter clothes distributions, cleanups, tree plantations,
+              food drives, education, and healthcare.
             </p>
 
+            {/* Primary & Secondary Action Buttons */}
             <div className="mt-7 flex flex-wrap items-center gap-3.5">
               <Button
                 nativeButton={false}
                 render={<Link href="/upcoming-events" />}
-                className="h-11 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
+                className="h-11.5 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-[0_12px_28px_-8px_rgba(16,185,129,0.55)] transition-all hover:bg-primary/90"
               >
-                Explore Events
+                <span>Explore Events</span>
+                <ArrowRight className="ml-1.5 size-4" aria-hidden="true" />
               </Button>
 
-              {isAuthenticated ? (
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={<Link href="/create-event" />}
-                  className="h-11 gap-2 rounded-lg border-brand-deep/25 bg-background/95 px-6 text-sm font-semibold text-brand-deep shadow-xs backdrop-blur-xs transition-all hover:border-primary/45 hover:bg-accent hover:text-primary dark:border-emerald-200/25 dark:bg-card/90 dark:text-emerald-50"
-                >
-                  <span>Host an Event</span>
-                  <CalendarPlus className="size-4" aria-hidden="true" />
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={<Link href="/register" />}
-                  className="h-11 gap-2 rounded-lg border-brand-deep/25 bg-background/95 px-6 text-sm font-semibold text-brand-deep shadow-xs backdrop-blur-xs transition-all hover:border-primary/45 hover:bg-accent hover:text-primary dark:border-emerald-200/25 dark:bg-card/90 dark:text-emerald-50"
-                >
-                  <span>Join Us</span>
-                  <Users className="size-4" aria-hidden="true" />
-                </Button>
-              )}
+              <Button
+                nativeButton={false}
+                render={<Link href="/create-event" />}
+                className="h-11.5 gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-brand-deep shadow-sm transition-all hover:bg-emerald-50"
+              >
+                <span>Create an Event</span>
+                <Heart
+                  className="size-4 text-primary"
+                  aria-hidden="true"
+                />
+              </Button>
+            </div>
+
+            {/* Social Proof Volunteer Stack */}
+            <div className="mt-7 flex items-center gap-3.5">
+              <div className="flex -space-x-2.5">
+                {volunteerAvatars.map((member) => (
+                  <Avatar
+                    key={member.key}
+                    className="size-9.5 ring-2 ring-white/90 shadow-sm"
+                  >
+                    {member.photoURL ? (
+                      <AvatarImage src={member.photoURL} alt={member.name} />
+                    ) : null}
+                    <AvatarFallback
+                      className={cn(
+                        "font-heading text-[11px] font-bold",
+                        member.tone,
+                      )}
+                    >
+                      {member.initials}
+                    </AvatarFallback>
+                  </Avatar>
+                ))}
+              </div>
+
+              <p className="text-[13px] leading-snug text-emerald-50/90">
+                Join{" "}
+                <span className="font-heading font-bold text-white">
+                  1,450+ volunteers
+                </span>
+                <br />
+                making a difference locally
+              </p>
             </div>
           </div>
 
-          {/* Right: Floating "Every local act counts" Card */}
+          {/* Right Column: Floating Quick-Cause Action Card */}
           <aside
-            aria-label="Start a local initiative"
-            className="w-full max-w-[320px] shrink-0 rounded-2xl bg-card/95 p-6 shadow-[0_24px_55px_-16px_rgba(10,61,49,0.22)] ring-1 ring-border/75 backdrop-blur-md lg:w-[252px] lg:self-center xl:w-[272px] dark:bg-card/92 dark:shadow-[0_24px_55px_-16px_rgba(0,0,0,0.6)]"
+            aria-label="Quick cause action card"
+            className="w-full max-w-[340px] shrink-0 rounded-2xl border border-white/25 bg-white/97 p-5.5 text-brand-deep shadow-[0_28px_60px_-16px_rgba(0,0,0,0.52)] backdrop-blur-md sm:p-6 lg:w-[292px] lg:self-center xl:w-[310px] dark:border-emerald-300/20 dark:bg-card/96 dark:text-foreground"
           >
-            <div className="flex size-12 items-center justify-center rounded-full bg-primary/12 text-primary">
-              <HeartHandshake className="size-5" aria-hidden="true" />
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="font-heading text-[20px] leading-[1.2] font-extrabold tracking-tight text-brand-deep dark:text-emerald-50">
+                Every local act
+                <br />
+                makes a difference
+              </h2>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                <HeartHandshake className="size-4.5" aria-hidden="true" />
+              </span>
             </div>
 
-            <h2 className="mt-4 font-heading text-[20px] leading-snug font-bold tracking-tight text-brand-deep dark:text-emerald-50">
-              Every local act
-              <br />
-              counts
-            </h2>
-
-            <p className="mt-2.5 text-[13.5px] leading-relaxed text-muted-foreground">
-              Launch a neighborhood service event or volunteer nearby to bring
-              lasting support to more families.
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+              Choose a cause below and join active neighborhood drives near you.
             </p>
 
-            <Button
-              nativeButton={false}
-              render={<Link href="/create-event" />}
-              className="mt-5 h-10 w-full gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:bg-primary/90"
+            {/* 4-Tile Interactive Cause Selector */}
+            <div
+              role="group"
+              aria-label="Select a community cause"
+              className="mt-4 grid grid-cols-2 gap-2"
             >
-              <span>Create an Event</span>
-              <CalendarPlus className="size-4" aria-hidden="true" />
+              {QUICK_CAUSES.map(({ type, label }) => {
+                const active = selectedCause === type;
+                const count = causeCounts.get(type) ?? 0;
+
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedCause(type)}
+                    className={cn(
+                      "flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                        : "border-border/90 bg-muted/45 text-brand-deep hover:border-primary/45 hover:bg-accent/70 dark:text-emerald-100",
+                    )}
+                  >
+                    <span className="truncate">{label}</span>
+                    {count > 0 && (
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold",
+                          active
+                            ? "bg-white/22 text-white"
+                            : "bg-primary/12 text-primary",
+                        )}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Functional Cause CTA */}
+            <Button
+              type="button"
+              onClick={handleQuickCauseNavigate}
+              className="mt-4 h-11 w-full cursor-pointer gap-2 rounded-xl bg-brand-deep text-sm font-semibold text-brand-deep-foreground shadow-sm transition-all hover:bg-brand-deep/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
+            >
+              <span>
+                {selectedCauseCount > 0
+                  ? `Explore ${selectedCause} (${selectedCauseCount})`
+                  : `Explore ${selectedCause}`}
+              </span>
+              <Heart
+                className="size-4 fill-current opacity-90"
+                aria-hidden="true"
+              />
             </Button>
+
+            {/* Trust Micro-Footer */}
+            <p className="mt-3.5 flex items-center justify-center gap-1.5 text-[11.5px] font-medium text-muted-foreground">
+              <ShieldCheck
+                className="size-3.5 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span>100% verified community drives</span>
+            </p>
           </aside>
         </div>
       </div>
 
-      {/* Overlapping Event Quick-Finder Bar */}
+      {/* Overlapping 3-Tab Functional Filter & Action Card */}
       <HeroSearchBar />
 
-      {/* Unique Split-Tone Community Achievement Strip */}
+      {/* Split-Tone Community Achievement Strip */}
       <HeroAchievements />
     </section>
   );

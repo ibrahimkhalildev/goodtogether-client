@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { CreateEventSkeleton } from "@/components/events/create-event-skeleton";
 import { CreateEventView } from "@/components/events/create-event-view";
 
 export const metadata: Metadata = {
@@ -10,7 +12,9 @@ export const metadata: Metadata = {
 export default function CreateEventPage() {
   return (
     <section aria-label="Create a Community Event" className="w-full">
-      <CreateEventView />
+      <Suspense fallback={<CreateEventSkeleton />}>
+        <CreateEventView />
+      </Suspense>
     </section>
   );
 }

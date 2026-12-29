@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, HeartHandshake } from "lucide-react";
 import { ProtectedRoute } from "@/components/auth/protected-route";
 import { CreateEventSkeleton } from "@/components/events/create-event-skeleton";
@@ -11,6 +11,7 @@ import { LiveEventPreview } from "@/components/events/live-event-preview";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "@/components/ui/toast";
+import { EVENT_TYPES, type EventType } from "@/config/events";
 import { createRemoteEvent } from "@/lib/services/events-api";
 import {
   refreshBackendEvents,
@@ -38,10 +39,33 @@ function getInitials(name: string): string {
   return letters || "GT";
 }
 
+function parseInitialEventType(raw: string | null): EventType {
+  if (raw && (EVENT_TYPES as readonly string[]).includes(raw)) {
+    return raw as EventType;
+  }
+  return "Donation";
+}
+
 function CreateEventStudio() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
-  const [draft, setDraft] = React.useState<EventFormValues>(INITIAL_DRAFT);
+
+  const prefillKey = searchParams.toString();
+  const initialDraft = React.useMemo<EventFormValues>(() => {
+    const rawType = searchParams.get("type");
+    const rawLocation = searchParams.get("location")?.trim() ?? "";
+    const rawTitle = searchParams.get("title")?.trim() ?? "";
+
+    return {
+      ...INITIAL_DRAFT,
+      eventType: parseInitialEventType(rawType),
+      location: rawLocation,
+      title: rawTitle,
+    };
+  }, [searchParams]);
+
+  const [draft, setDraft] = React.useState<EventFormValues>(initialDraft);
 
   if (!user) return null;
 
@@ -173,8 +197,10 @@ function CreateEventStudio() {
           {/* Left: Structured 3-Step Event Form */}
           <div className="rounded-3xl border border-border/80 bg-card p-6 shadow-[0_24px_55px_-16px_rgba(10,61,49,0.14)] sm:p-8 lg:col-span-7 dark:shadow-[0_24px_55px_-16px_rgba(0,0,0,0.45)]">
             <EventForm
+              key={prefillKey || "default"}
               mode="create"
               creatorEmail={user.email}
+              initialValues={initialDraft}
               onDraftChange={setDraft}
               onSubmit={handleCreateEvent}
             />

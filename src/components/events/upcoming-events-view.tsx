@@ -84,6 +84,11 @@ function parseInitialDate(raw: string | null): Date | undefined {
 
 export function UpcomingEventsView() {
   const searchParams = useSearchParams();
+  return <UpcomingEventsContent key={searchParams.toString()} />;
+}
+
+function UpcomingEventsContent() {
+  const searchParams = useSearchParams();
   const { events, isLoading } = useUpcomingEvents();
 
   const initialQuery =
