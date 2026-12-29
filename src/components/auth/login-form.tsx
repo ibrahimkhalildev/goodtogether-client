@@ -4,20 +4,17 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowRight,
   Eye,
   EyeOff,
   HeartHandshake,
   Loader2,
   Lock,
   LogIn,
-  LogOut,
   Mail,
 } from "lucide-react";
 import { GoogleIcon } from "@/components/auth/google-icon";
 import { LoginFormSkeleton } from "@/components/auth/login-skeleton";
 import { useAuth } from "@/components/providers/auth-provider";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,20 +32,10 @@ interface FieldErrors {
   password?: string;
 }
 
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, isAuthenticated, isPending, refetchSession, logout } =
-    useAuth();
+  const { isAuthenticated, isPending, refetchSession } = useAuth();
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -61,62 +48,14 @@ export function LoginForm() {
   const registerHref = buildAuthRouteWithCallback("/register", callbackUrl);
   const isBusy = isSubmitting || isGoogleLoading;
 
-  if (isPending) {
+  React.useEffect(() => {
+    if (!isPending && isAuthenticated) {
+      router.replace(callbackUrl);
+    }
+  }, [isPending, isAuthenticated, callbackUrl, router]);
+
+  if (isPending || isAuthenticated) {
     return <LoginFormSkeleton />;
-  }
-
-  if (isAuthenticated && user) {
-    return (
-      <div className="flex h-full flex-col justify-center rounded-3xl border border-border/80 bg-card p-6 shadow-[0_24px_55px_-16px_rgba(10,61,49,0.14)] sm:p-8 lg:p-10 dark:shadow-[0_24px_55px_-16px_rgba(0,0,0,0.45)]">
-        <div className="mx-auto flex w-full max-w-md flex-col items-center text-center">
-          <Avatar className="size-16 ring-4 ring-primary/15">
-            <AvatarImage src={user.photoURL} alt={user.name} />
-            <AvatarFallback className="bg-primary/15 font-heading text-lg font-bold text-primary">
-              {getInitials(user.name)}
-            </AvatarFallback>
-          </Avatar>
-
-          <h1 className="mt-5 font-heading text-2xl font-extrabold tracking-tight text-brand-deep sm:text-[28px] dark:text-emerald-50">
-            You&apos;re signed in
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Welcome back,{" "}
-            <span className="font-semibold text-foreground">{user.name}</span> (
-            {user.email}).
-          </p>
-
-          <div className="mt-7 flex w-full flex-col gap-3">
-            <Button
-              nativeButton={false}
-              render={<Link href="/upcoming-events" />}
-              className="h-11 w-full gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
-            >
-              <span>Explore Upcoming Events</span>
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Button>
-
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/" />}
-              className="h-11 w-full rounded-lg border-primary/25 text-sm font-semibold text-brand-deep hover:border-primary/45 hover:bg-accent hover:text-primary dark:text-emerald-100"
-            >
-              Go to Home
-            </Button>
-
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={logout}
-              className="mt-1 h-10 w-full cursor-pointer gap-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-              Sign out &amp; switch account
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
   }
 
   const clearFieldError = (field: keyof FieldErrors) => {
@@ -179,7 +118,7 @@ export function LoginForm() {
         description: `Signed in as ${data?.user?.name || result.data.email}.`,
         type: "success",
       });
-      router.push(callbackUrl);
+      router.replace(callbackUrl);
       router.refresh();
     } catch {
       toast.add({

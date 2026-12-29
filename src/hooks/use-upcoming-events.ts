@@ -5,12 +5,15 @@ import {
   ensureBackendEventsSynced,
   filterUpcomingEvents,
   getAllEventsSnapshot,
+  getEventsStatusSnapshot,
   subscribeToEvents,
+  type EventsStoreStatus,
 } from "@/lib/services/events-store";
 import type { CommunityEvent } from "@/types/event";
 
 const emptySubscribe = () => () => {};
 const EMPTY_EVENTS: CommunityEvent[] = [];
+const INITIAL_STATUS: EventsStoreStatus = "idle";
 
 export function useUpcomingEvents(limit?: number) {
   const hydrated = React.useSyncExternalStore(
@@ -22,6 +25,11 @@ export function useUpcomingEvents(limit?: number) {
     subscribeToEvents,
     getAllEventsSnapshot,
     () => EMPTY_EVENTS,
+  );
+  const status = React.useSyncExternalStore(
+    subscribeToEvents,
+    getEventsStatusSnapshot,
+    () => INITIAL_STATUS,
   );
 
   React.useEffect(() => {
@@ -35,6 +43,6 @@ export function useUpcomingEvents(limit?: number) {
 
   return {
     events,
-    isLoading: !hydrated,
+    isLoading: !hydrated || status === "idle" || status === "loading",
   };
 }

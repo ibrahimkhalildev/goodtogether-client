@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { format } from "date-fns";
+import { format, isBefore } from "date-fns";
 import {
   CalendarIcon,
   CalendarPlus,
@@ -204,10 +204,7 @@ export function EventForm({
       return;
     }
 
-    if (
-      mode === "create" &&
-      !/^https?:\/\//i.test(parsed.data.thumbnailUrl)
-    ) {
+    if (!/^https?:\/\//i.test(parsed.data.thumbnailUrl)) {
       const msg = "A valid http(s) thumbnail image URL is required.";
       setErrors({ thumbnailUrl: msg });
       toast.add({
@@ -396,7 +393,11 @@ export function EventForm({
                 <Calendar
                   mode="single"
                   selected={eventDate}
-                  defaultMonth={eventDate ?? tomorrowStart}
+                  defaultMonth={
+                    eventDate && !isBefore(eventDate, tomorrowStart)
+                      ? eventDate
+                      : tomorrowStart
+                  }
                   startMonth={tomorrowStart}
                   disabled={{ before: tomorrowStart }}
                   onSelect={(selected) => {

@@ -1,7 +1,10 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import { EventForm } from "@/components/events/event-form";
+import {
+  EventForm,
+  type EventFieldErrors,
+} from "@/components/events/event-form";
 import {
   Dialog,
   DialogContent,
@@ -10,9 +13,22 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
-import { updateLocalEvent } from "@/lib/services/events-store";
+import { updateRemoteEvent } from "@/lib/services/events-api";
+import {
+  refreshBackendEvents,
+  upsertSyncedEvent,
+} from "@/lib/services/events-store";
 import type { ValidatedEventForm } from "@/lib/validators/event";
 import type { CommunityEvent } from "@/types/event";
+
+const MAPPED_ERROR_KEYS = [
+  "title",
+  "eventType",
+  "eventDate",
+  "location",
+  "thumbnailUrl",
+  "description",
+] as const;
 
 interface EditEventDialogProps {
   event: CommunityEvent | null;
@@ -25,33 +41,67 @@ export function EditEventDialog({
   requesterEmail,
   onOpenChange,
 }: EditEventDialogProps) {
-  const handleUpdate = async (data: ValidatedEventForm) => {
+  const handleUpdate = async (
+    data: ValidatedEventForm,
+  ): Promise<EventFieldErrors | void> => {
     if (!event) return;
 
-    // Frontend local update until Express + MongoDB + JWT PATCH /events/:id is connected.
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const result = updateLocalEvent(event.id, requesterEmail, {
-      title: data.title,
-      description: data.description,
-      eventType: data.eventType,
-      thumbnailUrl: data.thumbnailUrl,
-      location: data.location,
-      eventDate: data.eventDate.toISOString(),
-    });
+    const result = await updateRemoteEvent(
+      event.id,
+      requesterEmail,
+      {
+        title: data.title,
+        description: data.description,
+        eventType: data.eventType,
+        thumbnailUrl: data.thumbnailUrl,
+        location: data.location,
+        eventDate: data.eventDate.toISOString(),
+      },
+      {
+        creatorName: event.creatorName,
+        creatorPhotoURL: event.creatorPhotoURL,
+      },
+    );
 
     if (!result.ok) {
+      const fieldErrors: EventFieldErrors = {};
+      if (result.errors) {
+        for (const key of MAPPED_ERROR_KEYS) {
+          if (result.errors[key]) {
+            fieldErrors[key] = result.errors[key];
+          }
+        }
+      }
+
+      const firstError =
+        Object.values(result.errors ?? {})[0] || result.message;
+
       toast.add({
-        title: "Update blocked",
-        description: result.error,
+        title:
+          result.status === 403
+            ? "Update not authorized"
+            : result.status === 404
+              ? "Event no longer exists"
+              : "Could not update event",
+        description: firstError,
         type: "error",
       });
-      return;
+
+      if (result.status === 404) {
+        void refreshBackendEvents();
+        onOpenChange(false);
+        return;
+      }
+
+      return fieldErrors;
     }
+
+    upsertSyncedEvent(result.event);
+    void refreshBackendEvents();
 
     toast.add({
       title: "Event updated!",
-      description: `"${data.title}" has been saved.`,
+      description: `"${result.event.title}" has been saved.`,
       type: "success",
     });
     onOpenChange(false);

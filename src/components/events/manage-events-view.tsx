@@ -40,6 +40,13 @@ function ManageEventsDashboard() {
   const [deletingEvent, setDeletingEvent] =
     React.useState<CommunityEvent | null>(null);
 
+  React.useLayoutEffect(() => {
+    return () => {
+      setEditingEvent(null);
+      setDeletingEvent(null);
+    };
+  }, []);
+
   const todayStart = React.useMemo(() => startOfDay(new Date()), []);
 
   const stats = React.useMemo(() => {

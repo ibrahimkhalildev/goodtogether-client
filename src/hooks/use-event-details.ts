@@ -8,10 +8,12 @@ import {
   findEventById,
   findUserJoinRecord,
   getAllEventsSnapshot,
+  getEventsStatusSnapshot,
   getJoinedEventsSnapshot,
   subscribeToEvents,
   subscribeToJoinedEvents,
   syncSingleRemoteEvent,
+  type EventsStoreStatus,
 } from "@/lib/services/events-store";
 import type { CommunityEvent, JoinedEventRecord } from "@/types/event";
 
@@ -19,6 +21,7 @@ const emptySubscribe = () => () => {};
 const EMPTY_EVENTS: CommunityEvent[] = [];
 const EMPTY_JOINS: JoinedEventRecord[] = [];
 const EMPTY_ID_SET = new Set<string>();
+const INITIAL_STATUS: EventsStoreStatus = "idle";
 
 export function useEventDetails(eventId: string, userEmail?: string | null) {
   const hydrated = React.useSyncExternalStore(
@@ -30,6 +33,11 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     subscribeToEvents,
     getAllEventsSnapshot,
     () => EMPTY_EVENTS,
+  );
+  const status = React.useSyncExternalStore(
+    subscribeToEvents,
+    getEventsStatusSnapshot,
+    () => INITIAL_STATUS,
   );
   const allJoins = React.useSyncExternalStore(
     subscribeToJoinedEvents,
@@ -87,13 +95,16 @@ export function useEventDetails(eventId: string, userEmail?: string | null) {
     return [...sameCategory, ...otherCategories].slice(0, 3);
   }, [hydrated, allEvents, event]);
 
+  const isWaitingForList =
+    !event && (status === "idle" || status === "loading");
+
   return {
     event,
     relatedEvents,
     isJoined: Boolean(joinRecord),
     joinRecord,
     eventParticipants,
-    isLoading: !hydrated || needsRemoteLookup,
+    isLoading: !hydrated || isWaitingForList || needsRemoteLookup,
   };
 }
 

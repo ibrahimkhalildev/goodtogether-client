@@ -1,5 +1,9 @@
 import { EVENT_TYPES, type EventType } from "@/config/events";
-import type { CommunityEvent, CreateEventInput } from "@/types/event";
+import type {
+  CommunityEvent,
+  CreateEventInput,
+  UpdateEventInput,
+} from "@/types/event";
 
 const DEFAULT_API_BASE_URL = "https://goodtogether-server.vercel.app";
 const VALID_EVENT_TYPES = new Set<string>(EVENT_TYPES);
@@ -20,6 +24,7 @@ interface RawBackendEvent {
   eventDate?: string;
   creatorEmail?: string;
   creatorName?: string;
+  creatorPhoto?: string;
   creatorPhotoURL?: string;
   createdAt?: string;
   participantsCount?: number;
@@ -69,6 +74,7 @@ export function normalizeBackendEvent(
       fallbackOrganizerName(creatorEmail),
     creatorPhotoURL: (
       raw.creatorPhotoURL ??
+      raw.creatorPhoto ??
       fallback?.creatorPhotoURL ??
       ""
     ).trim(),
@@ -76,8 +82,8 @@ export function normalizeBackendEvent(
     participantsCount:
       typeof raw.participantsCount === "number" &&
       Number.isFinite(raw.participantsCount)
-        ? raw.participantsCount
-        : 1,
+        ? Math.max(0, raw.participantsCount)
+        : 0,
   };
 }
 
@@ -95,6 +101,22 @@ export interface CreateRemoteEventSuccess {
 export type CreateRemoteEventResult =
   | CreateRemoteEventSuccess
   | CreateRemoteEventFailure;
+
+export interface UpdateRemoteEventFailure {
+  ok: false;
+  message: string;
+  errors?: Record<string, string>;
+  status?: number;
+}
+
+export interface UpdateRemoteEventSuccess {
+  ok: true;
+  event: CommunityEvent;
+}
+
+export type UpdateRemoteEventResult =
+  | UpdateRemoteEventSuccess
+  | UpdateRemoteEventFailure;
 
 export async function createRemoteEvent(
   input: CreateEventInput,
@@ -116,6 +138,7 @@ export async function createRemoteEvent(
         eventDate: input.eventDate,
         creatorEmail: input.creatorEmail,
         creatorName: input.creatorName,
+        creatorPhoto: input.creatorPhotoURL,
         creatorPhotoURL: input.creatorPhotoURL,
       }),
     });
@@ -150,6 +173,93 @@ export async function createRemoteEvent(
       return {
         ok: false,
         message: "Event was saved, but the server returned an unexpected shape.",
+      };
+    }
+
+    return { ok: true, event: normalized };
+  } catch {
+    return {
+      ok: false,
+      message:
+        "Unable to reach the GoodTogether server right now. Check your connection and try again.",
+    };
+  }
+}
+
+export async function updateRemoteEvent(
+  eventId: string,
+  requesterEmail: string,
+  patch: UpdateEventInput,
+  existingFallback?: Partial<CreateEventInput>,
+): Promise<UpdateRemoteEventResult> {
+  const endpoint = `${getEventsApiBaseUrl()}/events/${encodeURIComponent(eventId)}`;
+  const normalizedRequester = requesterEmail.trim().toLowerCase();
+
+  const body: Record<string, string> = {
+    title: patch.title,
+    description: patch.description,
+    eventType: patch.eventType,
+    thumbnailUrl: patch.thumbnailUrl,
+    location: patch.location,
+    eventDate: patch.eventDate,
+    creatorEmail: normalizedRequester,
+  };
+
+  if (patch.creatorName !== undefined) {
+    body.creatorName = patch.creatorName;
+  }
+  if (patch.creatorPhotoURL !== undefined) {
+    body.creatorPhoto = patch.creatorPhotoURL;
+  }
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+
+    const payload = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      message?: string;
+      errors?: Record<string, string>;
+      event?: RawBackendEvent;
+      data?: RawBackendEvent;
+    } | null;
+
+    if (!response.ok || payload?.success === false) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          payload?.message ||
+          `Could not update event (HTTP ${response.status}). Please try again.`,
+        errors: payload?.errors,
+      };
+    }
+
+    const rawEvent: RawBackendEvent = payload?.event ??
+      payload?.data ?? {
+        ...existingFallback,
+        ...patch,
+        id: eventId,
+        creatorEmail: normalizedRequester,
+      };
+
+    const normalized = normalizeBackendEvent(rawEvent, {
+      ...existingFallback,
+      ...patch,
+      creatorEmail: normalizedRequester,
+    });
+
+    if (!normalized) {
+      return {
+        ok: false,
+        status: response.status,
+        message:
+          "Event was updated, but the server returned an unexpected shape.",
       };
     }
 

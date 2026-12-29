@@ -24,6 +24,7 @@ import {
   ImageOff,
   Loader2,
   MapPin,
+  Pencil,
   Share2,
   ShieldCheck,
   Sparkles,
@@ -31,6 +32,7 @@ import {
   UserMinus,
   Users,
 } from "lucide-react";
+import { EditEventDialog } from "@/components/events/edit-event-dialog";
 import { EventCard } from "@/components/events/event-card";
 import { EventDetailsSkeleton } from "@/components/events/event-details-skeleton";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -102,9 +104,16 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
   const [isJoining, setIsJoining] = React.useState(false);
   const [isLeaving, setIsLeaving] = React.useState(false);
   const [copiedLink, setCopiedLink] = React.useState(false);
+  const [isEditOpen, setIsEditOpen] = React.useState(false);
   const [brokenImageUrl, setBrokenImageUrl] = React.useState<string | null>(
     null,
   );
+
+  React.useLayoutEffect(() => {
+    return () => {
+      setIsEditOpen(false);
+    };
+  }, []);
 
   React.useEffect(() => {
     if (!copiedLink) return;
@@ -328,13 +337,24 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
 
             <div className="flex flex-wrap items-center gap-2">
               {isCreator && (
-                <Link
-                  href="/manage-events"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/30 bg-emerald-400/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-100 backdrop-blur-xs transition-colors hover:bg-emerald-400/25 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:outline-none"
-                >
-                  <FolderKanban className="size-3.5" aria-hidden="true" />
-                  <span>Manage Event</span>
-                </Link>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditOpen(true)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-300/35 bg-emerald-400/20 px-3.5 py-1.5 text-xs font-semibold text-emerald-100 backdrop-blur-xs transition-colors hover:bg-emerald-400/30 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:outline-none"
+                  >
+                    <Pencil className="size-3.5" aria-hidden="true" />
+                    <span>Edit Event</span>
+                  </button>
+
+                  <Link
+                    href="/manage-events"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3.5 py-1.5 text-xs font-semibold text-emerald-100 backdrop-blur-xs transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:outline-none"
+                  >
+                    <FolderKanban className="size-3.5" aria-hidden="true" />
+                    <span>Manage Events</span>
+                  </Link>
+                </>
               )}
 
               <button
@@ -648,13 +668,13 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
 
                 {isCreator && (
                   <Button
+                    type="button"
                     variant="outline"
-                    nativeButton={false}
-                    render={<Link href="/manage-events" />}
-                    className="h-9.5 shrink-0 gap-1.5 rounded-xl border-primary/25 bg-background px-4 text-xs font-semibold text-brand-deep hover:border-brand-deep/40 hover:bg-accent hover:text-primary dark:text-emerald-100"
+                    onClick={() => setIsEditOpen(true)}
+                    className="h-9.5 shrink-0 cursor-pointer gap-1.5 rounded-xl border-primary/25 bg-background px-4 text-xs font-semibold text-brand-deep hover:border-brand-deep/40 hover:bg-accent hover:text-primary dark:text-emerald-100"
                   >
-                    <FolderKanban className="size-3.5" aria-hidden="true" />
-                    <span>Edit in Dashboard</span>
+                    <Pencil className="size-3.5" aria-hidden="true" />
+                    <span>Edit Event</span>
                   </Button>
                 )}
               </div>
@@ -708,6 +728,17 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
                       </div>
                     );
                   })}
+
+                  {eventParticipants.length === 0 &&
+                    otherVolunteerCount === 0 && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border bg-muted/35 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+                        <Users
+                          className="size-3.5 text-primary"
+                          aria-hidden="true"
+                        />
+                        No volunteers have joined yet — be the first!
+                      </span>
+                    )}
 
                   {otherVolunteerCount > 0 && (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground">
@@ -1089,6 +1120,14 @@ export function EventDetailsView({ eventId }: EventDetailsViewProps) {
           </section>
         )}
       </div>
+
+      {isCreator && user && (
+        <EditEventDialog
+          event={isEditOpen ? event : null}
+          requesterEmail={user.email}
+          onOpenChange={setIsEditOpen}
+        />
+      )}
     </div>
   );
 }

@@ -5,9 +5,11 @@ import {
   ensureBackendEventsSynced,
   filterJoinedEventsByUser,
   getAllEventsSnapshot,
+  getEventsStatusSnapshot,
   getJoinedEventsSnapshot,
   subscribeToEvents,
   subscribeToJoinedEvents,
+  type EventsStoreStatus,
 } from "@/lib/services/events-store";
 import type {
   CommunityEvent,
@@ -19,6 +21,7 @@ const emptySubscribe = () => () => {};
 const EMPTY_EVENTS: CommunityEvent[] = [];
 const EMPTY_JOINS: JoinedEventRecord[] = [];
 const EMPTY_JOINED_ITEMS: JoinedEventItem[] = [];
+const INITIAL_STATUS: EventsStoreStatus = "idle";
 
 export function useJoinedEvents(userEmail?: string | null) {
   const hydrated = React.useSyncExternalStore(
@@ -30,6 +33,11 @@ export function useJoinedEvents(userEmail?: string | null) {
     subscribeToEvents,
     getAllEventsSnapshot,
     () => EMPTY_EVENTS,
+  );
+  const status = React.useSyncExternalStore(
+    subscribeToEvents,
+    getEventsStatusSnapshot,
+    () => INITIAL_STATUS,
   );
   const allJoins = React.useSyncExternalStore(
     subscribeToJoinedEvents,
@@ -51,6 +59,6 @@ export function useJoinedEvents(userEmail?: string | null) {
 
   return {
     joinedEvents,
-    isLoading: !hydrated,
+    isLoading: !hydrated || status === "idle" || status === "loading",
   };
 }

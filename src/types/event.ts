@@ -37,6 +37,17 @@ export interface CreateEventInput {
   creatorPhotoURL: string;
 }
 
+export interface UpdateEventInput {
+  title: string;
+  description: string;
+  eventType: EventType;
+  thumbnailUrl: string;
+  location: string;
+  eventDate: string;
+  creatorName?: string;
+  creatorPhotoURL?: string;
+}
+
 export type JoinParticipationRole = "Volunteer" | "Donor" | "Support";
 
 export interface JoinedEventRecord {
