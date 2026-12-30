@@ -44,8 +44,9 @@ export const USER_DROPDOWN_ITEMS: readonly PrivateNavItem[] = [
 ];
 
 export const TOP_HEADER_CONTACT = {
-  label: "Contact us: +880 1711-000000",
-  href: "tel:+8801711000000",
+  phone: "+880 1932-878112",
+  label: "Contact us: +880 1932-878112",
+  href: "tel:+8801932878112",
 };
 
 export const FOOTER_GET_INVOLVED_ITEMS: readonly NavItem[] = [
@@ -68,8 +69,8 @@ export const FOOTER_CAUSE_ITEMS: readonly NavItem[] = [
 export const FOOTER_CONTACT_INFO = {
   addressLine1: "House 24, Road 7, Dhanmondi",
   addressLine2: "Dhaka 1209, Bangladesh",
-  phone: "+880 1711-000000",
-  phoneHref: "tel:+8801711000000",
+  phone: "+880 1932-878112",
+  phoneHref: "tel:+8801932878112",
   email: "contact@goodtogether.org",
   emailHref: "mailto:contact@goodtogether.org",
   hours: "Sun – Thu: 9am – 6pm",

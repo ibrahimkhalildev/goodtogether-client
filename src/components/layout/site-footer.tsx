@@ -313,7 +313,15 @@ export function SiteFooter() {
             <p className="text-center sm:text-left">
               © 2026{" "}
               <span className="font-semibold text-white">GoodTogether</span> —
-              Together We Care, Together We Change.
+              Developed by{" "}
+              <a
+                href="https://www.uppercodes.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-emerald-300 underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                UpperCodes IT Solution
+              </a>
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">

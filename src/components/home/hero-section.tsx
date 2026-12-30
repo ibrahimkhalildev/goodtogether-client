@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 
 const HERO_IMAGE_SRC = getFileUrl(
   "image",
-  "hero-community-spotlight.jpg",
+  "main-banner-img.jpg",
   "banners",
 );
 
@@ -127,17 +127,17 @@ export function HeroSection() {
         <div className="absolute inset-0">
           <Image
             src={HERO_IMAGE_SRC}
-            alt="Smiling Bangladeshi children and a community volunteer outdoors during a local GoodTogether neighborhood drive"
+            alt="GoodTogether community volunteers smiling outdoors with blue cleanup bags during a neighborhood park cleanup drive"
             fill
             preload
             sizes="100vw"
-            className="object-cover object-[50%_22%] sm:object-[50%_20%]"
+            className="object-cover object-[50%_20%] sm:object-[50%_18%]"
           />
 
-          {/* Cinematic left-to-right dark forest-teal vignette (bright warm center) */}
+          {/* Cinematic left-to-right dark forest-teal vignette for crisp text over sunny foliage */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#041812]/90 via-[#06221b]/44 via-40% to-[#041812]/28"
+            className="absolute inset-0 bg-gradient-to-r from-[#041812]/92 via-[#06221b]/55 via-42% to-[#041812]/38"
           />
 
           {/* Soft vertical vignette for top/bottom separation */}

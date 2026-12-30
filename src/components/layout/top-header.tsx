@@ -38,7 +38,7 @@ export function TopHeader() {
             aria-hidden="true"
           />
           <span className="hidden sm:inline">{TOP_HEADER_CONTACT.label}</span>
-          <span className="sm:hidden">+880 1711-000000</span>
+          <span className="sm:hidden">{TOP_HEADER_CONTACT.phone}</span>
         </a>
       </div>
     </div>
